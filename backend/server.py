@@ -583,6 +583,14 @@ async def update_product(item_id: str, data: ResourceInput, user=Depends(admin_u
     if "quantity" in values and float(values["quantity"]) != float(target.get("quantity") or 0):
         await log_activity("stock_adjusted", user, {"id": item_id, "name": doc.get("name")}, {"from": target.get("quantity"), "to": doc.get("quantity"), "reason": values.get("notes")})
     return doc
+# Lotes, movimentações e vendas guardam o nome do produto, então o histórico continua de pé.
+@api.delete("/products/{item_id}")
+async def delete_product(item_id: str, user=Depends(admin_user)):
+    target = await db.products.find_one({"id": item_id}, {"_id": 0})
+    if not target: raise HTTPException(404, "Produto não encontrado")
+    await db.products.delete_one({"id": item_id})
+    await log_activity("produto_excluido", user, {"id": item_id, "name": target.get("name")}, {"quantity": target.get("quantity")})
+    return {"message": "Produto excluído"}
 @api.get("/lots")
 async def list_lots(product_id: Optional[str] = None, only_open: bool = False, user=Depends(admin_user)):
     query = {}
@@ -732,6 +740,16 @@ async def update_customer(item_id: str, data: ResourceInput, user=Depends(admin_
     await db.customers.update_one({"id": item_id}, {"$set": values})
     if renamed and before.get("name"): await rename_customer(before["name"], values["name"])
     doc = await db.customers.find_one({"id": item_id}, {"_id": 0}); return doc
+# Entregas, recebíveis e rotas encerradas guardam o nome do cliente, então o histórico continua de pé.
+@api.delete("/customers/{item_id}")
+async def delete_customer(item_id: str, user=Depends(admin_user)):
+    target = await db.customers.find_one({"id": item_id}, {"_id": 0})
+    if not target: raise HTTPException(404, "Cliente não encontrado")
+    aberta = await db.viagens.find_one({"rotas.clientes.id": item_id, "status": {"$in": ["planejada", "execucao"]}}, {"_id": 0, "codigo_viagem": 1})
+    if aberta: raise HTTPException(409, f"{target.get('name')} está na rota {aberta['codigo_viagem']}, que ainda não foi encerrada. Tire o cliente da rota antes de excluir.")
+    await db.customers.delete_one({"id": item_id})
+    await log_activity("cliente_excluido", user, {"id": item_id, "name": target.get("name")})
+    return {"message": "Cliente excluído"}
 
 class DepositoInput(BaseModel):
     cep: Optional[str] = None
