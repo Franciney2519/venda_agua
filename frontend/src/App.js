@@ -2112,13 +2112,14 @@ function MobileSignatureBox({ canvasRef, onSigned }) {
 }
 
 function buildLaunchLines(customer, stop) {
-  const lines = brandListOf(customer).map(b => ({ brand: b.brand, priceExchange: Number(b.price) || 0, priceFull: b.price_full != null ? Number(b.price_full) || 0 : null, qtyExchange: 0, qtyFull: 0, mf: 0 }));
+  // Só pede o preço ao entregador quando o cadastro do cliente não tem preço para a marca.
+  const lines = brandListOf(customer).map(b => ({ brand: b.brand, priceExchange: Number(b.price) || 0, priceFull: Number(b.price_full) > 0 ? Number(b.price_full) : null, qtyExchange: 0, qtyFull: 0, mf: 0, askPrice: !(Number(b.price) > 0), priceStr: '' }));
   const lineFor = brand => {
     let l = lines.find(x => sameName(x.brand, brand));
     if (!l) {
       // Produto fora do cadastro do cliente: o preço vem do que ficou gravado na parada (catálogo); sem ele, o entregador informa.
       const own = pedidoItems(stop).find(i => sameName(i.brand, brand));
-      l = { brand, priceExchange: own?.price != null ? Number(own.price) || 0 : 0, priceFull: own?.price_full != null ? Number(own.price_full) || 0 : null, qtyExchange: 0, qtyFull: 0, mf: 0, outOfCatalog: true, askPrice: own?.price == null, priceStr: '' };
+      l = { brand, priceExchange: Number(own?.price) || 0, priceFull: Number(own?.price_full) > 0 ? Number(own.price_full) : null, qtyExchange: 0, qtyFull: 0, mf: 0, outOfCatalog: true, askPrice: !(Number(own?.price) > 0), priceStr: '' };
       lines.push(l);
     }
     return l;
@@ -2156,6 +2157,19 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   const [error, setError] = useState('');
   const canvasRef = useRef(null);
   const scrollRef = useRef(null);
+  // Cliente sem o produto no cadastro (comum na venda na rua): o entregador escolhe do catálogo ali mesmo.
+  const [catalog, setCatalog] = useState([]);
+  const [addBrand, setAddBrand] = useState('');
+  useEffect(() => { api.get('/brands', auth()).then(({ data }) => setCatalog(data.filter(b => b.active !== false))).catch(() => { }); }, []);
+  const addOptions = (cargaBrands?.length ? cargaBrands.map(name => catalog.find(b => sameName(b.name, name)) || { name }) : catalog)
+    .filter(b => b.name && !lines.some(l => sameName(l.brand, b.name)))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  function addLine() {
+    const b = addOptions.find(x => x.name === addBrand);
+    if (!b) return;
+    setLines(prev => [...prev, { brand: b.name, priceExchange: Number(b.price) || 0, priceFull: Number(b.price_full) > 0 ? Number(b.price_full) : null, qtyExchange: 0, qtyFull: 0, mf: 0, outOfCatalog: true, askPrice: !(Number(b.price) > 0), priceStr: '', added: true }]);
+    setAddBrand('');
+  }
   // Cada passo começa do topo: a rolagem do passo anterior não pode esconder a assinatura.
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [step]);
 
@@ -2249,7 +2263,7 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
           {pedidoItems(stop).map(i => <b key={`${i.brand}-${i.sale_type}`}>{Number(i.quantity) || 0} × {i.brand} · {i.sale_type === 'full' ? 'completo (vasilhame + água)' : 'somente água'}{i.out_of_catalog ? ' · produto novo p/ cliente' : ''}</b>)}
           {stop.notes && <span>{stop.notes}</span>}
         </div>}
-        {lines.length === 0 && <p className="mob-muted">Este cliente não tem produto no cadastro nem pedido na parada. Volte em Rotas do dia e escolha o produto do cliente.</p>}
+        {lines.length === 0 && <p className="mob-muted" data-testid="mob-no-lines">Este cliente não tem produto no cadastro. Escolha abaixo o produto vendido.</p>}
         {lines.map((l, i) => <section className="mob-brand-sec" key={l.brand} data-testid={`mob-line-${i}`}>
           <div className="mob-brand-top"><b>{l.brand}</b><b>{money(lineTotal(l))}</b></div>
           {l.askPrice && <label className="mob-field"><b className="mob-label">Preço combinado (R$ por galão)</b><input className="mob-input" inputMode="decimal" placeholder="0,00" value={l.priceStr || ''} data-testid={`mob-line-price-${i}`} onChange={e => mod(i, x => ({ ...x, priceStr: e.target.value, priceExchange: parseMoney(e.target.value) }))} onFocus={e => e.target.select()} /></label>}
@@ -2257,7 +2271,7 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
             <span><b>Somente água</b><small>{money(l.priceExchange)} / galão</small></span>
             <MobileStepper label="somente água" testid={`mob-qty-exchange-${i}`} value={l.qtyExchange} onType={v => mod(i, x => ({ ...x, qtyExchange: typed(v) }))} onDec={() => mod(i, x => ({ ...x, qtyExchange: Math.max(0, x.qtyExchange - 1) }))} onInc={() => mod(i, x => ({ ...x, qtyExchange: x.qtyExchange + 1 }))} onInc5={() => mod(i, x => ({ ...x, qtyExchange: x.qtyExchange + 5 }))} />
           </div>
-          {(l.priceFull != null || l.qtyFull > 0) && <div className="mob-qrow">
+          {(l.priceFull != null || l.qtyFull > 0 || l.added) && <div className="mob-qrow">
             <span><b>Completo</b><small>{l.priceFull != null ? `${money(l.priceFull)} · vasilhame + água` : 'vasilhame + água · sem preço no cadastro'}</small></span>
             <MobileStepper label="completo" testid={`mob-qty-full-${i}`} value={l.qtyFull} onType={v => mod(i, x => ({ ...x, qtyFull: typed(v) }))} onDec={() => mod(i, x => ({ ...x, qtyFull: Math.max(0, x.qtyFull - 1) }))} onInc={() => mod(i, x => ({ ...x, qtyFull: x.qtyFull + 1 }))} onInc5={() => mod(i, x => ({ ...x, qtyFull: x.qtyFull + 5 }))} />
           </div>}
@@ -2267,6 +2281,13 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
             <MobileStepper small label="MF" testid={`mob-mf-${i}`} value={l.mf} onDec={() => mod(i, x => x.mf > 0 ? { ...x, qtyExchange: x.qtyExchange + 1, mf: x.mf - 1 } : x)} onInc={() => mod(i, x => x.qtyExchange > 0 ? { ...x, qtyExchange: x.qtyExchange - 1, mf: x.mf + 1 } : x)} />
           </div>
         </section>)}
+        {addOptions.length > 0 && <div className="mob-carga-add" data-testid="mob-add-line">
+          <select className="mob-input" value={addBrand} aria-label="Adicionar produto" data-testid="mob-add-line-brand" onChange={e => setAddBrand(e.target.value)}>
+            <option value="">{lines.length ? 'Outro produto' : 'Escolha o produto'}</option>
+            {addOptions.map(b => <option key={b.name} value={b.name}>{b.name}{Number(b.price) > 0 ? ` · ${money(b.price)}` : ' · sem preço'}</option>)}
+          </select>
+          <button type="button" className="mob-sq ink" aria-label="Adicionar produto" disabled={!addBrand} data-testid="mob-add-line-ok" onClick={addLine}><Plus size={20} /></button>
+        </div>}
         {totalMf > 0 && <section className="mob-mf-ask" data-testid="mob-mf-decision">
           <b>{totalMf} galão{totalMf > 1 ? 'ões' : ''} com microfuro · o que foi decidido?</b>
           {MF_PLANS.map(([k, label, Icon]) => <button type="button" key={k} className={`mob-pick${mfPlan === k ? ' on' : ''}`} disabled={k === 'swap' && swapDisabled} data-testid={`mob-mf-${k}`} onClick={() => setMfPlan(k)}><Icon size={20} /><span>{label}</span></button>)}
@@ -2433,8 +2454,8 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
     </section>}
 
     {viagemAtiva && stops.length === 0 && <section className="mob-card plain" data-testid="mob-empty-trip">
-      <div className="mob-card-body"><b className="mob-h20">Esta rota ainda não tem clientes.</b><span className="mob-muted">Adicione os clientes e arraste para definir a ordem de entrega.</span></div>
-      <MobBtn lead={RouteIcon} icon={ArrowRight} data-testid="mob-build-routes" onClick={() => onOpenViagens(viagemAtiva.id)}>Adicionar clientes</MobBtn>
+      <div className="mob-card-body"><b className="mob-h20">Esta rota ainda não tem clientes.</b><span className="mob-muted">Busque abaixo o cliente que aceitar: ao tocar nele, já abre o lançamento com Pix ou dinheiro.</span></div>
+      <MobBtn kind="outline" lead={RouteIcon} icon={ArrowRight} data-testid="mob-build-routes" onClick={() => onOpenViagens(viagemAtiva.id)}>Montar a rota antes</MobBtn>
     </section>}
 
     {stops.length > 0 && <>
@@ -2468,7 +2489,7 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
       </section>}
     </>}
 
-    {viagemAtiva && <label className="mob-search"><Search size={20} /><input aria-label="Buscar cliente ou endereço" placeholder="Buscar cliente ou endereço" value={search} data-testid="mob-search-input" onChange={e => setSearch(e.target.value)} /></label>}
+    {viagemAtiva && <label className="mob-search"><Search size={20} /><input aria-label="Buscar cliente ou endereço" placeholder={stops.length ? 'Buscar cliente ou endereço' : 'Buscar cliente para vender'} value={search} data-testid="mob-search-input" onChange={e => setSearch(e.target.value)} /></label>}
 
     {stops.length > 0 && <section className="mob-list" data-testid="mob-pending-orders">
       <div className="mob-sec-head"><b>Pendentes</b><b>{pending.length}</b></div>
@@ -2483,7 +2504,7 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
     </section>}
 
     {q && offRoute.length > 0 && <section className="mob-list" data-testid="mob-off-route">
-      <div className="mob-sec-head"><b>Fora da rota · cadastro</b><b>{offRoute.length}</b></div>
+      <div className="mob-sec-head"><b>Fora da rota · toque para vender</b><b>{offRoute.length}</b></div>
       {offRoute.slice(0, 8).map(c => <button type="button" className="mob-row sm" key={c.id} data-testid={`mob-picker-row-${c.id}`} onClick={() => onPickOffRoute(c)}>
         <span className="mob-row-main"><b>{c.name}</b><small>{brandListOf(c).map(b => b.brand).join(', ') || 'sem marca cadastrada'}{c.address ? ` · ${c.address}` : ''}</small></span>
         <Plus size={20} />
@@ -2741,7 +2762,7 @@ function MobileProductConfig({ customer, brandsCatalog, busy, initialItems, carg
   </div>
 }
 
-function MobileViagensScreen({ viagens, customers, entries, mfPending, dayClosed, viagemAtiva, openTripId, setOpenTripId, onBack, onCreate, onIniciar, onFinalizar, onDelete, onAddRota, onAddRotaCliente, onUpdateRotaCliente, onRemoveRotaCliente, onReorder, onScheduleMf, toast }) {
+function MobileViagensScreen({ viagens, customers, entries, mfPending, dayClosed, viagemAtiva, openTripId, setOpenTripId, onBack, onCreate, onIniciar, onFinalizar, onDelete, onAddRota, onAddRotaCliente, onUpdateRotaCliente, onRemoveRotaCliente, onReorder, onScheduleMf, onLaunchCliente, toast }) {
   const [turno, setTurno] = useState(new Date().getHours() < 12 ? 0 : 1);
   const [carga, setCarga] = useState(0);
   const [cargaItems, setCargaItems] = useState([]);
@@ -2789,6 +2810,16 @@ function MobileViagensScreen({ viagens, customers, entries, mfPending, dayClosed
       toast('Rota criada. Adicione os clientes, arraste para definir a ordem e toque em Iniciar.', 4000);
     }, 'Não foi possível criar a rota.');
   }
+  // Venda na rua: sem rota montada, sai com a carga e cada cliente que aceitar já vai direto para o pagamento.
+  async function createAndStart() {
+    if (turnoFull) return toast('Limite de 6 rotas neste turno.');
+    if (viagemAtiva) return toast(`Conclua a rota ${viagemAtiva.numero} em execução primeiro.`);
+    await run(async () => {
+      const v = await onCreate({ turno, create_first_rota: true, carga_total: cargaItems.length ? undefined : (Number(carga) || undefined), carga_items: cargaItems.length ? cargaItems : undefined });
+      setCargaItems([]); setShowMore(false); setCarga(0);
+      await onIniciar(v, { quick: true });
+    }, 'Não foi possível iniciar a venda.');
+  }
   // Rota antiga sem grupo de clientes: cria o grupo antes de abrir a busca.
   async function openAdd(v) {
     const last = (v.rotas || [])[(v.rotas || []).length - 1];
@@ -2796,7 +2827,12 @@ function MobileViagensScreen({ viagens, customers, entries, mfPending, dayClosed
     await run(async () => { const updated = await onAddRota(v.id, { clientes: [] }); openPicker(v.id, updated.rotas[updated.rotas.length - 1].id); }, 'Não foi possível abrir a rota para incluir clientes.');
   }
   async function addCliente(v, rota, cliente) {
-    await run(async () => { await onAddRotaCliente(v.id, rota.id, cliente); setConfig(null); setPickQ(''); toast(`${cliente.name} adicionado à rota.`); }, 'Não foi possível adicionar o cliente.');
+    await run(async () => {
+      await onAddRotaCliente(v.id, rota.id, cliente); setConfig(null); setPickQ('');
+      // Rota já em andamento: o cliente aceitou agora, então abre direto o lançamento (Pix / dinheiro).
+      if (v.status === 'execucao' && onLaunchCliente) { setPicker(null); onLaunchCliente(rota.id, cliente.id); }
+      else toast(`${cliente.name} adicionado à rota.`);
+    }, 'Não foi possível adicionar o cliente.');
   }
   async function scheduleMf(v, m, hit) {
     await run(async () => {
@@ -2853,6 +2889,8 @@ function MobileViagensScreen({ viagens, customers, entries, mfPending, dayClosed
           </div>}
         </div>
         <MobBtn h={64} lead={RouteIcon} icon={ArrowRight} disabled={turnoFull || busy} data-testid="mob-viagem-create" onClick={create}>{turnoFull ? 'Limite de 6 rotas no turno' : 'Criar rota e adicionar clientes'}</MobBtn>
+        {!turnoFull && <MobBtn h={56} kind={viagemAtiva ? 'disabled' : 'outline'} lead={Banknote} icon={ArrowRight} disabled={busy} data-testid="mob-viagem-quick-start" onClick={createAndStart}>Sair vendendo (sem rota montada)</MobBtn>}
+        {!turnoFull && <span className="mob-muted pad" data-testid="mob-viagem-quick-help">Sai com a carga agora; a cada cliente que aceitar, você já lança Pix ou dinheiro.</span>}
       </section>}
 
     <section className="mob-list">
@@ -3468,11 +3506,12 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     await loadViagens();
     return data;
   }
-  async function iniciarViagem(v) {
+  async function iniciarViagem(v, opts = {}) {
     const rotaAnterior = [...viagens].reverse().find(x => x.status === 'finalizada');
     await api.post(`/viagens/${v.id}/iniciar`, {}, auth());
     await loadViagens();
-    setTab('rota');
+    setTab('rota'); setOpenTripId(null);
+    if (opts.quick) return showToast(`Rota ${v.numero} iniciada. Busque o cliente que aceitar e lance a venda.`, 5000);
     showToast(rotaAnterior ? `Rota ${v.numero} iniciada. Rota ${rotaAnterior.numero} já está concluída.` : 'Rota iniciada — bom trabalho!');
   }
   async function finalizarViagem(v) {
@@ -3566,7 +3605,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     <div className="mob-body">
       <main ref={mainRef} className="mob-main"><div className="mob-col">
         {tab === 'rota' && <MobileRotaTab deposito={deposito} customers={customers} onLocate={s => s.customer ? setLocating(s) : showToast('Cliente fora do cadastro: peça ao admin para cadastrar o endereço.')} onReorder={guard(async keys => { await reorderClientes(viagemAtiva.id, keys); showToast('Sequência de entrega atualizada.'); }, 'Não foi possível salvar a ordem de entrega.')} viagemAtiva={viagemAtiva} viagens={viagensComProgresso} stops={stops} entries={entries} date={date} search={search} setSearch={setSearch} mfPending={mfPending} viagensPresas={viagensPresas} onFinalizarPresa={finishTrip} dayClosed={dayClosed} onOpenStop={openStop} onOpenViagens={openViagens} onStartTrip={startTrip} onFinishTrip={finishTrip} offRoute={offRoute} onPickOffRoute={pickOffRoute} onReceipt={setReceiptEntry} onEditEntry={setEditingEntry} onDeleteEntry={deleteEntry} onIncludeMf={includeMf} />}
-        {tab === 'viagens' && <MobileViagensScreen viagens={viagensComProgresso} customers={customers} entries={entries} mfPending={mfPending} dayClosed={dayClosed} viagemAtiva={viagemAtiva} openTripId={openTripId} setOpenTripId={setOpenTripId} onBack={() => setTab('rota')} onCreate={createViagem} onIniciar={iniciarViagem} onFinalizar={finalizarViagem} onDelete={deleteViagem} onAddRota={addRota} onAddRotaCliente={addRotaCliente} onUpdateRotaCliente={updateRotaCliente} onRemoveRotaCliente={removeRotaCliente} onRemoveRota={removeRota} onReorder={reorderClientes} onScheduleMf={scheduleMf} toast={showToast} />}
+        {tab === 'viagens' && <MobileViagensScreen viagens={viagensComProgresso} customers={customers} entries={entries} mfPending={mfPending} dayClosed={dayClosed} viagemAtiva={viagemAtiva} openTripId={openTripId} setOpenTripId={setOpenTripId} onBack={() => setTab('rota')} onCreate={createViagem} onIniciar={iniciarViagem} onFinalizar={finalizarViagem} onDelete={deleteViagem} onAddRota={addRota} onAddRotaCliente={addRotaCliente} onUpdateRotaCliente={updateRotaCliente} onRemoveRotaCliente={removeRotaCliente} onRemoveRota={removeRota} onReorder={reorderClientes} onScheduleMf={scheduleMf} onLaunchCliente={(rotaId, clienteId) => { if (dayClosed) return; setTab('rota'); setOpenTripId(null); setLaunchKey(`${rotaId}:${clienteId}`); }} toast={showToast} />}
         {tab === 'diario' && <MobileDiarioTab entries={entries} date={date} viagens={viagensComProgresso} />}
         {tab === 'caixa' && <MobileCaixaTab entries={entries} expenses={todaysExpenses} expensesTotal={expensesTotal} viagens={viagensComProgresso} date={date} pendingStops={pendingStops.length} onCloseDay={closeDay} onOpenViagens={openViagens} dayClosed={dayClosed} closingDay={closingDay} />}
         {tab === 'despesas' && <MobileDespesasTab user={user} date={date} viagens={viagensComProgresso} viagemAtiva={viagemAtiva} onOpenViagens={openViagens} dayClosed={dayClosed} toast={showToast} />}
