@@ -23,6 +23,33 @@ def test_carga_total_must_match_products(c):
     assert c.patch(f"/api/viagens/{g['id']}", json={"carga_total": 15}, headers=A).json()["carga_total"] == 15
 
 
+def test_editar_carga_por_produto_depois_de_lancar_clientes(c):
+    A, D = _auth(c)
+    _, _, cust = _setup(c, A, "Agua EQ")
+    v = c.post("/api/viagens", json={"turno": 0, "date": _day(206), "carga_items": [{"brand": "Agua EQ", "quantity": 10}, {"brand": "Agua EQ B", "quantity": 5}], "create_first_rota": True}, headers=D).json()
+    assert v["carga_total"] == 15
+    rota = v["rotas"][0]
+    c.post(f"/api/viagens/{v['id']}/rotas/{rota['id']}/clientes", json={"id": cust["id"], "name": cust["name"], "brand": "Agua EQ", "quantity": 4}, headers=D)
+    # Corrige a carga por produto: o total acompanha a soma.
+    r = c.patch(f"/api/viagens/{v['id']}", json={"carga_items": [{"brand": "Agua EQ", "quantity": 12}, {"brand": "Agua EQ B", "quantity": 5}]}, headers=A)
+    assert r.status_code == 200, r.text
+    assert r.json()["carga_total"] == 17
+    assert r.json()["carga_items"] == [{"brand": "Agua EQ", "quantity": 12}, {"brand": "Agua EQ B", "quantity": 5}]
+    # Não dá para baixar a carga abaixo do que já foi planejado (4 un).
+    r = c.patch(f"/api/viagens/{v['id']}", json={"carga_items": [{"brand": "Agua EQ", "quantity": 2}]}, headers=A)
+    assert r.status_code == 400 and "planejados" in r.json()["detail"]
+    # Quantidade inválida é recusada.
+    r = c.patch(f"/api/viagens/{v['id']}", json={"carga_items": [{"brand": "Agua EQ", "quantity": 0}]}, headers=A)
+    assert r.status_code == 400
+    # Rota só com carga geral continua editável, mas não abaixo do planejado (6 un).
+    g = c.post("/api/viagens", json={"turno": 1, "date": _day(206), "carga_total": 10, "create_first_rota": True}, headers=D).json()
+    rota_g = g["rotas"][0]
+    c.post(f"/api/viagens/{g['id']}/rotas/{rota_g['id']}/clientes", json={"id": cust["id"], "name": cust["name"], "brand": "Agua EQ", "quantity": 6}, headers=D)
+    r = c.patch(f"/api/viagens/{g['id']}", json={"carga_total": 5}, headers=A)
+    assert r.status_code == 400 and "planejados" in r.json()["detail"]
+    assert c.patch(f"/api/viagens/{g['id']}", json={"carga_total": 8}, headers=A).json()["carga_total"] == 8
+
+
 def test_limit_message_names_product_outside_load(c):
     A, D = _auth(c)
     _, _, cust = _setup(c, A, "Agua FC")

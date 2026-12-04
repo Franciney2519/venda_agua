@@ -648,6 +648,15 @@
 @media(min-width:640px){.os-submit{flex:0 0 auto;justify-content:flex-start}}
 .app-shell.dark .os-form input,.app-shell.dark .os-form select{background:#15293c;border-color:var(--line);color:var(--ink)}
 @media(max-width:700px){.os-form{padding:16px}.os-form label{flex:1 1 100%;min-width:0}.os-form .os-field-narrow{flex:1 1 100%}}
+.carga-items-editor{display:grid;gap:10px;border:1px solid var(--line,#dfe5ec);border-radius:10px;padding:12px 14px}
+.carga-item-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.carga-item-row>span{flex:1 1 140px;font-weight:600;min-width:0}
+.carga-item-row label{display:grid;gap:4px;font-size:11px;font-weight:700;color:#8b9cad}
+.carga-item-row input{width:90px;padding:9px 10px;border:1px solid var(--line);border-radius:5px;font-size:13px}
+.carga-add-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.carga-add-row label{display:grid;gap:4px;font-size:11px;font-weight:700;color:#8b9cad}
+.carga-add-row select,.carga-add-row input{padding:9px 10px;border:1px solid var(--line);border-radius:5px;font-size:13px}
+@media(max-width:700px){.carga-item-row>span{flex:1 1 100%}.carga-item-row input{flex:1;width:auto}.carga-add-row label{flex:1 1 100%}.carga-add-row select,.carga-add-row input{width:100%}.carga-add-row .ghost-btn{width:100%;justify-content:center}}
 
 .combobox{position:relative}
 .combobox-list{z-index:200;background:var(--panel,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 28px rgba(16,37,63,.18);max-height:260px;overflow-y:auto;padding:4px}
