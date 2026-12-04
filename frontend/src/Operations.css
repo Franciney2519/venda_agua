@@ -745,3 +745,18 @@ body.drag-active, body.drag-active *{user-select:none;-webkit-user-select:none}
 .mob-toast{bottom:auto;top:calc(72px * var(--s))}
 /* Tela baixa e estreita: ícone em cima do rótulo, senão "Despesas" invade as abas vizinhas. */
 @media(max-height:520px) and (max-width:400px){.mob-bottom-nav button{flex-direction:column;gap:2px;padding:4px 2px}.mob-bottom-nav button svg{width:18px;height:18px}.mob-bottom-nav button span{font-size:calc(10px * var(--s))}}
+
+/* Modal de cliente no celular (Diane, 03/12): a linha de produto era uma grade
+   fixa de 3 colunas (produto + 2 preços) sem versão para tela pequena. No
+   celular ela estourava a largura do modal, o modal virava rolagem lateral e
+   o botão "Adicionar outro produto" ficava fora da vista — arrastar para o
+   lado dentro dos campos não rolava. Empilha os campos e deixa o botão
+   em largura total, sem precisar arrastar para o lado. */
+@media(max-width:700px){
+  .quick-modal{padding:20px 16px;overflow-x:hidden}
+  .quick-modal>*{min-width:0}
+  .brand-price-row{grid-template-columns:1fr}
+  .brand-price-row input{min-width:0;width:100%}
+  .brand-price-row .action-btn{justify-self:end}
+  button[data-testid="modal-add-brand"]{width:100%;justify-content:center;min-height:48px}
+}
