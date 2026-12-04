@@ -1923,8 +1923,43 @@ function MobileBottomNav({ tab, setTab }) {
 
 function MobileToast({ text }) { if (!text) return null; return <div className="mob-toast" role="status" data-testid="mob-toast">{text}</div> }
 
+// Comprovantes do motorista: as entregas finalizadas dele nos últimos 7 dias,
+// para baixar o PDF ou enviar no WhatsApp depois da entrega — o cliente nem
+// sempre pede o comprovante na hora. Reutiliza o mesmo PDF do admin
+// (buildReceiptDoc/downloadReceiptPdf) e o MobileReceiptPrompt para o envio.
+function MobileReceiptsTab({ entries, onReceipt }) {
+  const start = todayISO(-7);
+  const end = todayISO(0);
+  const payOf = e => [['Pix', e.pix_value], ['Dinheiro', e.cash_value], ['A prazo', e.comp_value]].filter(([, x]) => Number(x) > 0).map(([l, x]) => `${l} ${money(x)}`).join(' + ') || 'sem valor';
+  const dayOf = e => e.date || manausDate(e.created_at);
+  const done = (entries || []).filter(e => (Number(e.total) > 0 || Number(e.pix_value) > 0 || Number(e.cash_value) > 0 || Number(e.comp_value) > 0) && dayOf(e) >= start && dayOf(e) <= end)
+    .sort((a, b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')));
+  const groups = done.reduce((acc, e) => { const d = dayOf(e); (acc[d] = acc[d] || []).push(e); return acc; }, {});
+  const days = Object.keys(groups).sort().reverse();
+  return <section className="mob-list" data-testid="mob-receipts-tab">
+    <div className="mob-sec-head"><b>Comprovantes</b><b>{done.length}</b></div>
+    <span className="mob-muted">Últimos 7 dias · só as suas entregas</span>
+    {days.map(d => <div key={d}>
+      <div className="mob-sec-head"><b>{d.split('-').reverse().join('/')}</b></div>
+      {groups[d].map(e => <div className="mob-client" key={e.id} data-testid={`mob-receipt-row-${e.id}`}>
+        <div className="mob-client-top">
+          <b className="mob-client-name">{e.customer}</b>
+          <b className="mob-locked">{money(e.total)}</b>
+        </div>
+        <small className="mob-client-sub mob-done-sub">{entryItemsList(e).map(it => `${it.quantity} ${it.brand}`).join(' + ')} · {payOf(e)}{e.entry_number ? ` · Nº ${e.entry_number}` : ''}</small>
+        <small className="mob-client-sub">{formatDateTimeManaus(e.created_at)}</small>
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <button type="button" className="mob-outline-btn" data-testid={`mob-receipt-download-${e.id}`} onClick={() => downloadReceiptPdf(e)}><FileDown size={14} /> Baixar PDF</button>
+          <button type="button" className="mob-outline-btn" data-testid={`mob-receipt-send-${e.id}`} onClick={() => onReceipt?.(e)}><MessageCircle size={14} /> WhatsApp</button>
+        </div>
+      </div>)}
+    </div>)}
+    {done.length === 0 && <span className="mob-muted">Nenhum comprovante nos últimos 7 dias.</span>}
+  </section>;
+}
+
 // Rotas encerradas no dia, só para consulta: resumo e, ao tocar, cada cliente com o que foi entregue e como pagou.
-function MobileDoneTrips({ viagens, entries }) {
+function MobileDoneTrips({ viagens, entries, onReceipt }) {
   const [open, setOpen] = useState(null);
   const done = viagens.filter(v => v.status === 'finalizada');
   if (!done.length) return null;
@@ -1949,6 +1984,10 @@ function MobileDoneTrips({ viagens, entries }) {
               <b className="mob-locked">{entry ? money(entry.total) : '—'}</b>
             </div>
             <small className="mob-client-sub mob-done-sub">{entry ? `${entryItemsLabel(entry)} · ${payOf(entry)}${entry.entry_number ? ` · Nº ${entry.entry_number}` : ''}` : c.status === 'nao_entregue' ? 'Não entregue' : 'Sem entrega lançada'}</small>
+            {entry && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <button type="button" className="mob-outline-btn" data-testid={`mob-done-receipt-download-${entry.id}`} onClick={() => downloadReceiptPdf(entry)}><FileDown size={14} /> Baixar PDF</button>
+              <button type="button" className="mob-outline-btn" data-testid={`mob-done-receipt-send-${entry.id}`} onClick={() => onReceipt?.(entry)}><MessageCircle size={14} /> WhatsApp</button>
+            </div>}
           </div>)}
           {clients.length === 0 && <span className="mob-muted">Rota sem clientes.</span>}
           {(v.despesas_total > 0 || v.saldo_liquido != null) && <div className="mob-done-total"><span>Receita {money(v.total_bruto || 0)}{v.despesas_total > 0 ? ` − despesas ${money(v.despesas_total)}` : ''}</span><b>{money(v.saldo_liquido ?? v.total_bruto ?? 0)}</b></div>}
@@ -2417,7 +2456,8 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
       {nextPlanned && !plannedEmpty && <button type="button" className="mob-link on-accent" data-testid="mob-poster-open-viagens" onClick={() => onOpenViagens(nextPlanned.id)}>Ver clientes da rota<ChevronRight size={16} /></button>}
       {startAsk && nextPlanned && <MobileTripStartConfirm trip={nextPlanned} customers={customers} busy={starting} cancelLabel={plannedEmpty ? 'Voltar' : 'Revisar clientes'} confirmLabel={plannedEmpty ? `Iniciar Rota ${nextPlanned.numero} sem clientes` : `Iniciar Rota ${nextPlanned.numero}`} testid="mob-trip-start-preflight" onCancel={() => { setStartAsk(false); if (!plannedEmpty) onOpenViagens(nextPlanned.id); }} onConfirm={confirmStart} />}
     </section>}
-    {!viagemAtiva && <MobileDoneTrips viagens={viagens} entries={entries} />}
+    {!viagemAtiva && <MobileDoneTrips viagens={viagens} entries={entries} onReceipt={onReceipt} />}
+    {!viagemAtiva && <MobileReceiptsTab entries={entries} onReceipt={onReceipt} />}
 
     {viagemAtiva && <section className="mob-tripbar" data-testid="mob-trip-banner">
       <div className="mob-tripbar-top">

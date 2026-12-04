@@ -171,6 +171,7 @@ def test_core_flow(c):
     me = get(A, "/auth/me").json(); check("auth/me NÃO expõe password_hash", "password_hash" in me, False)
     check("driver não acessa margem", get(D, "/reports/margin").status_code, 403)
     check("driver não vê lançamentos de outros", len([e for e in get(D, "/daily-entries").json() if e["driver"] != "Carlos Mendes"]), 0)
+    check("driver não vê lançamentos de outros mesmo pedindo ?driver=", len([e for e in get(D, "/daily-entries", driver="Outro Motorista").json() if e["driver"] != "Carlos Mendes"]), 0)
 
     # --- csv ---
     csvr = get(A, "/reports/export.csv", start=today, end=today); check("csv ok", csvr.status_code, 200)
