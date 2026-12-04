@@ -694,6 +694,15 @@
 body.drag-active, body.drag-active *{user-select:none;-webkit-user-select:none}
 /* linha do cliente na ordem de entrega: nome em cima, pedido e ações embaixo (cabe em 360px) */
 .mob-client.mob-client-ord{flex-direction:column;align-items:stretch;gap:2px}
+/* comprovantes do motorista: linha empilhada (nome, pedido, data, botões).
+   Sem isso a linha herdava o flex horizontal de .mob-client: o nome ficava
+   espremido e quebrava letra por letra, o total sobrepunha o pedido e os
+   botões saíam da tela no celular (o WhatsApp nem aparecia). */
+.mob-client.mob-receipt{flex-direction:column;align-items:stretch;gap:2px}
+.mob-client.mob-receipt .mob-client-sub{padding-left:0}
+.mob-receipt-actions{display:flex;gap:8px;margin-top:8px}
+.mob-receipt-actions .mob-outline-btn{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
+@media (max-width:360px){.mob-receipt-actions{flex-direction:column}.mob-receipt-actions .mob-outline-btn{min-height:48px}}
 .mob-client-top{display:flex;align-items:center;gap:6px;min-width:0}
 .mob-client-name{flex:1;min-width:0;font-size:calc(16px * var(--s));overflow-wrap:anywhere}
 .mob-drag-space{flex:none;width:32px}
