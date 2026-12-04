@@ -786,3 +786,43 @@ body.drag-active, body.drag-active *{user-select:none;-webkit-user-select:none}
 @media(max-height:520px){
   .quick-modal .rmap-map{height:180px!important}
 }
+
+/* Cadastro de Produto (admin, Diane/Marina, 04/12): o formulário usava uma
+   grade inline de 5 colunas (.6fr 1fr .9fr .8fr auto), que vence qualquer
+   media query — no celular os campos de Categoria e Custo e o botão
+   "Adicionar" eram empurrados para fora do painel (que tem overflow:hidden),
+   então não havia como inserir um cadastro novo nem ver o botão. A grade
+   agora vive aqui, com classe própria, e empilha em telas pequenas; o botão
+   fica em largura total com 48px de altura (alvo de toque).
+   Os seletores com .app-shell vencem a regra de 3 colunas do
+   .daily-entry-form em DesignPolish.css (carregado depois) e a de 9 colunas
+   daqui, e a remoção do estilo inline é o que destrava os breakpoints. */
+.app-shell .daily-entry-form.brand-form{grid-template-columns:.6fr 1fr .9fr .8fr auto}
+.app-shell .daily-entry-form.brand-form>*{min-width:0}
+.app-shell .daily-entry-form.brand-form input{min-width:0;width:100%}
+.app-shell .daily-entry-form.brand-form button{height:48px;justify-content:center;white-space:nowrap}
+@media(max-width:1100px){
+  .app-shell .daily-entry-form.brand-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .app-shell .daily-entry-form.brand-form button{grid-column:1 / -1;width:100%}
+}
+@media(max-width:768px){
+  .app-shell .daily-entry-form.brand-form{grid-template-columns:minmax(0,1fr);padding:16px}
+  .app-shell .daily-entry-form.brand-form button{grid-column:auto;width:100%}
+}
+@media(max-width:1280px){
+  /* Tabela de marcas no celular, no tablet e em telas menores de desktop: a
+     tabela tinha 8 colunas dentro de um .table-wrap com rolagem — a coluna de
+     custo ("CUSTO SOMENTE ÁGUA") e os valores em R$ ficavam cortados e só
+     apareciam arrastando para o lado. Medido no navegador: com a sidebar de
+     254px, a tabela só cabe sem rolagem a partir de ~1270px de viewport, por
+     isso até 1280px cada linha vira um cartão com rótulo + valor, e as 8
+     colunas ficam todas visíveis sem nenhuma rolagem lateral. A partir de
+     1281px a tabela é a mesma de antes. */
+  .app-shell .brand-table{min-width:0;width:100%}
+  .app-shell .brand-table thead{display:none}
+  .app-shell .brand-table,.app-shell .brand-table tbody,.app-shell .brand-table tr,.app-shell .brand-table td{display:block;width:100%}
+  .app-shell .brand-table tr{border-bottom:1px solid var(--line);padding:6px 0}
+  .app-shell .brand-table td{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:0;text-align:right}
+  .app-shell .brand-table td::before{content:attr(data-label);font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;text-align:left;flex:none}
+  .app-shell .brand-table td:last-child .row-actions{flex-wrap:wrap;justify-content:flex-end}
+}
