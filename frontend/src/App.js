@@ -1941,14 +1941,14 @@ function MobileReceiptsTab({ entries, onReceipt }) {
     <span className="mob-muted">Últimos 7 dias · só as suas entregas</span>
     {days.map(d => <div key={d}>
       <div className="mob-sec-head"><b>{d.split('-').reverse().join('/')}</b></div>
-      {groups[d].map(e => <div className="mob-client" key={e.id} data-testid={`mob-receipt-row-${e.id}`}>
+      {groups[d].map(e => <div className="mob-client mob-receipt" key={e.id} data-testid={`mob-receipt-row-${e.id}`}>
         <div className="mob-client-top">
           <b className="mob-client-name">{e.customer}</b>
           <b className="mob-locked">{money(e.total)}</b>
         </div>
         <small className="mob-client-sub mob-done-sub">{entryItemsList(e).map(it => `${it.quantity} ${it.brand}`).join(' + ')} · {payOf(e)}{e.entry_number ? ` · Nº ${e.entry_number}` : ''}</small>
         <small className="mob-client-sub">{formatDateTimeManaus(e.created_at)}</small>
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <div className="mob-receipt-actions">
           <button type="button" className="mob-outline-btn" data-testid={`mob-receipt-download-${e.id}`} onClick={() => downloadReceiptPdf(e)}><FileDown size={14} /> Baixar PDF</button>
           <button type="button" className="mob-outline-btn" data-testid={`mob-receipt-send-${e.id}`} onClick={() => onReceipt?.(e)}><MessageCircle size={14} /> WhatsApp</button>
         </div>
