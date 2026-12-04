@@ -1101,17 +1101,58 @@ async def list_viagens(date: Optional[str] = None, driver: Optional[str] = None,
     viagens = await db.viagens.find(query, {"_id": 0}).sort("numero", 1).to_list(500)
     return {"total": len(viagens), "limite": VIAGENS_POR_DIA, "viagens": viagens}
 
+async def _check_nova_carga(v, novo_total):
+    """A nova carga não pode ficar abaixo do que já foi planejado (clientes lançados) nem do que já foi entregue."""
+    if novo_total is None: return
+    if novo_total < 0: raise HTTPException(400, "A carga total não pode ser negativa")
+    planejado = _planned_quantity(v)
+    if novo_total < planejado:
+        raise HTTPException(400, f"A rota já tem {planejado:g} un planejados nos clientes lançados — reduza os pedidos dos clientes antes de baixar a carga para {novo_total:g} un")
+    entregue = await _delivered_quantity(v["id"])
+    if novo_total < entregue:
+        raise HTTPException(400, f"A rota já tem {entregue:g} un entregues — a carga não pode ficar abaixo disso")
+
+
 @api.patch("/viagens/{item_id}")
 async def update_viagem(item_id: str, data: dict, user=Depends(current_user)):
     v = await _own_viagem_or_404(item_id, user)
     await ensure_day_open(v.get("date") or today_local(), v.get("driver") or user["name"], user)
     _ensure_editable(v, user)
     values = {}
-    if "carga_total" in data:
-        values["carga_total"] = float(data["carga_total"]) if data["carga_total"] not in (None, "") else None
+    if "carga_items" in data:
+        # Com carga por produto, a carga total é a soma dos produtos: corrige-se a carga editando os produtos.
+        raw = data["carga_items"]
+        if raw is None or not isinstance(raw, list):
+            raise HTTPException(400, "Carga por produto inválida")
+        merged = {}
+        for it in raw:
+            if not isinstance(it, dict): raise HTTPException(400, "Carga por produto inválida")
+            brand = (it.get("brand") or "").strip()
+            try: qty = float(it.get("quantity"))
+            except (TypeError, ValueError): raise HTTPException(400, f"Quantidade inválida para {brand or 'o produto'}")
+            if not brand: raise HTTPException(400, "Informe a marca de cada produto da carga")
+            if qty <= 0: raise HTTPException(400, f"A quantidade de {brand} precisa ser maior que zero")
+            key = brand.lower()
+            if key in merged: merged[key]["quantity"] += qty
+            else: merged[key] = {"brand": brand, "quantity": qty}
+        items = list(merged.values())
+        soma = sum(i["quantity"] for i in items)
+        if "carga_total" in data and data["carga_total"] not in (None, ""):
+            try: total_informado = float(data["carga_total"])
+            except (TypeError, ValueError): raise HTTPException(400, "Carga total inválida")
+            if abs(total_informado - soma) > 0.0001:
+                raise HTTPException(400, f"A carga da rota ({total_informado:g} un) precisa ser igual à soma da carga por produto ({soma:g} un)")
+        novo_total = soma if items else v.get("carga_total")
+        await _check_nova_carga(v, novo_total)
+        values["carga_items"] = items
+        values["carga_total"] = novo_total
+    elif "carga_total" in data:
+        try: values["carga_total"] = float(data["carga_total"]) if data["carga_total"] not in (None, "") else None
+        except (TypeError, ValueError): raise HTTPException(400, "Carga total inválida")
         soma = sum(float(it.get("quantity") or 0) for it in (v.get("carga_items") or []))
         if v.get("carga_items") and (values["carga_total"] is None or abs(values["carga_total"] - soma) > 0.0001):
-            raise HTTPException(400, f"Esta rota tem carga por produto: a carga total é a soma dos produtos ({soma:g} un) e não pode ser alterada à parte")
+            raise HTTPException(400, f"Esta rota tem carga por produto: edite a quantidade de cada produto — a carga total é a soma deles ({soma:g} un)")
+        await _check_nova_carga(v, values["carga_total"])
     if "notes" in data: values["notes"] = data["notes"]
     if data.get("driver") and user.get("role") == "admin" and data["driver"] != v.get("driver"):
         if v["status"] != "planejada": raise HTTPException(400, "Só é possível trocar o entregador de uma rota que ainda não começou")

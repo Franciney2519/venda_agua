@@ -1405,6 +1405,22 @@ function AdminTripEditor({ v, customers, drivers, brandsCatalog, onSaved, onStar
   const [editing, setEditing] = useState(null);
   const [carga, setCarga] = useState(v.carga_total ?? '');
   useEffect(() => { setCarga(v.carga_total ?? ''); }, [v.carga_total]);
+  const [cargaItems, setCargaItems] = useState(v.carga_items || []);
+  const [newCargaBrand, setNewCargaBrand] = useState('');
+  const [newCargaQty, setNewCargaQty] = useState('');
+  useEffect(() => { setCargaItems(v.carga_items || []); }, [v.carga_items]);
+  const planejado = (v.rotas || []).reduce((a, r) => a + (r.clientes || []).reduce((s, c) => s + clienteLoad(c), 0), 0);
+  const cargaItemsTotal = cargaItems.reduce((a, i) => a + (Number(i.quantity) || 0), 0);
+  async function saveCargaTotal() {
+    const n = carga === '' ? null : Number(carga);
+    if (carga !== '' && !(n >= 0)) return setError('A carga total precisa ser zero ou maior.');
+    await run(() => api.patch(base, { carga_total: n }, auth()), 'Não foi possível salvar a carga.');
+  }
+  async function saveCargaItems() {
+    const items = cargaItems.map(i => ({ brand: i.brand, quantity: Number(i.quantity) || 0 }));
+    if (items.some(i => !(i.quantity > 0))) return setError('A quantidade de cada produto da carga precisa ser maior que zero.');
+    await run(() => api.patch(base, { carga_items: items }, auth()), 'Não foi possível salvar a carga por produto.');
+  }
   async function run(fn, fallback) {
     setBusy(true); setError('');
     try { await fn(); await onSaved(); return true; }
@@ -1429,8 +1445,28 @@ function AdminTripEditor({ v, customers, drivers, brandsCatalog, onSaved, onStar
         {!drivers.some(d => d.name === v.driver) && <option value={v.driver}>{v.driver}</option>}
         {drivers.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
       </select></label>
-      {v.carga_items?.length ? <label className="os-field-narrow">Carga total<input type="number" value={v.carga_total ?? ''} disabled title="Soma da carga por produto" data-testid="admin-trip-carga" /></label> : <label className="os-field-narrow">Carga total<input type="number" value={carga} data-testid="admin-trip-carga" onChange={e => setCarga(e.target.value)} onBlur={() => { if (String(carga) !== String(v.carga_total ?? '')) run(() => api.patch(base, { carga_total: carga === '' ? null : Number(carga) }, auth()), 'Não foi possível salvar a carga.'); }} /></label>}
+      {v.carga_items?.length ? <label className="os-field-narrow">Carga total<input type="number" value={v.carga_total ?? ''} disabled title="Edite as quantidades por produto abaixo — o total é a soma deles" data-testid="admin-trip-carga" /></label> : <label className="os-field-narrow">Carga total<input type="number" value={carga} data-testid="admin-trip-carga" onChange={e => setCarga(e.target.value)} /></label>}
     </div>
+    <div className="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <small className="muted" data-testid="admin-trip-carga-resumo">Planejado nos clientes: {planejado} un · Carga total: {v.carga_total ?? 'não informada'} un{v.carga_total != null && planejado > v.carga_total ? ' · a carga está menor que o planejado' : ''}</small>
+      {v.carga_items?.length
+        ? <button type="button" className="primary" disabled={busy} data-testid="admin-trip-carga-save" onClick={saveCargaItems}>Salvar carga</button>
+        : <button type="button" className="primary" disabled={busy || String(carga) === String(v.carga_total ?? '')} data-testid="admin-trip-carga-save" onClick={saveCargaTotal}>Salvar carga</button>}
+    </div>
+    {v.carga_items?.length > 0 && <div className="carga-items-editor" data-testid="admin-trip-carga-items">
+      <div><b>Carga por produto</b><small className="muted" style={{ display: 'block' }}>A carga total é a soma dos produtos. Ajuste as quantidades e toque em Salvar carga.</small></div>
+      {cargaItems.map((it, i) => <div key={it.brand} className="carga-item-row">
+        <span>{it.brand}</span>
+        <label>Qtd (un)<input type="number" min="1" value={it.quantity} data-testid={`admin-trip-carga-qty-${it.brand}`} onChange={e => setCargaItems(prev => prev.map((x, j) => j === i ? { ...x, quantity: onlyDigits(e.target.value, 4) } : x))} /></label>
+        <button type="button" className="action-btn reject" aria-label={`Tirar ${it.brand} da carga`} disabled={busy} data-testid={`admin-trip-carga-remove-${it.brand}`} onClick={() => setCargaItems(prev => prev.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+      </div>)}
+      <div className="carga-add-row">
+        <label>Produto<select value={newCargaBrand} data-testid="admin-trip-carga-new-brand" onChange={e => setNewCargaBrand(e.target.value)}><option value="">Outro produto…</option>{(brandsCatalog || []).filter(b => !cargaItems.some(i => i.brand === b.name)).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</select></label>
+        <label>Qtd (un)<input type="number" min="1" value={newCargaQty} data-testid="admin-trip-carga-new-qty" onChange={e => setNewCargaQty(onlyDigits(e.target.value, 4))} /></label>
+        <button type="button" className="ghost-btn" disabled={busy || !newCargaBrand || !(Number(newCargaQty) > 0)} data-testid="admin-trip-carga-add" onClick={() => { setCargaItems(prev => [...prev, { brand: newCargaBrand, quantity: Number(newCargaQty) }]); setNewCargaBrand(''); setNewCargaQty(''); }}><Plus size={14} /> Incluir produto</button>
+      </div>
+      <small className="muted">Total da carga: {cargaItemsTotal} un</small>
+    </div>}
     {error && <div className="error" data-testid="admin-trip-error">{error}</div>}
     {(() => {
       const list = orderedClients(v).map(({ c, r }) => ({ ...c, rota: r }));
