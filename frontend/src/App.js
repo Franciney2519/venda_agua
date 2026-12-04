@@ -1189,6 +1189,7 @@ function BrandsCatalog() {
   const [brands, setBrands] = useState([]);
   const [form, setForm] = useState({ name: '', cost_price: '', category: '' });
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [editingCost, setEditingCost] = useState(null);
   const [costDraft, setCostDraft] = useState('');
   const [editingCostFull, setEditingCostFull] = useState(null);
@@ -1207,13 +1208,15 @@ function BrandsCatalog() {
   useAutoRefresh(load);
 
   async function submit(e) {
-    e.preventDefault(); setError('');
+    e.preventDefault(); setError(''); setSuccess('');
     if (!form.name.trim()) return setError('Informe o nome da marca.');
+    if (form.cost_price !== '' && Number(form.cost_price) < 0) return setError('O custo de compra não pode ser negativo.');
     try {
       const payload = { ...form, code: nextCode, active: true };
       if (payload.cost_price !== '') payload.cost_price = Number(payload.cost_price); else delete payload.cost_price;
       const { data } = await api.post('/brands', payload, auth());
       setBrands([data, ...brands]); setForm({ name: '', cost_price: '', category: '' });
+      setSuccess(`Marca "${data.name}" cadastrada com o código ${data.code}.`);
     } catch (e) { setError(e.response?.data?.detail || 'Não foi possível salvar.'); }
   }
 
@@ -1238,36 +1241,37 @@ function BrandsCatalog() {
 
   return <><Head eyebrow="CADASTRO" title="Cadastro de Produto" subtitle="Catálogo de marcas com código e custo de compra, usado no cadastro de clientes, nos lançamentos e no cálculo de lucro por marca." />
     <section className="panel table-panel" style={{ marginBottom: 22 }}>
-      <form className="daily-entry-form" style={{ gridTemplateColumns: '.6fr 1fr .9fr .8fr auto' }} onSubmit={submit}>
+      <form className="daily-entry-form brand-form" onSubmit={submit}>
         <label>Código<input readOnly value={nextCode} data-testid="brand-code-input" /></label>
         <label>Marca<input required placeholder="ex: Minalar" value={form.name} data-testid="brand-name-input" onChange={e => setForm({ ...form, name: e.target.value })} /></label>
         <label>Categoria (opcional)<input placeholder="ex: Retornável" value={form.category} data-testid="brand-category-input" onChange={e => setForm({ ...form, category: e.target.value })} /></label>
-        <label>Custo de compra (R$/un)<input type="number" step="0.01" placeholder="0,00" value={form.cost_price} data-testid="brand-cost-input" onChange={e => setForm({ ...form, cost_price: e.target.value })} /></label>
-        <button className="primary" data-testid="brand-submit-button"><Plus size={15} /> Adicionar</button>
+        <label>Custo de compra (R$/un)<input type="number" step="0.01" min="0" placeholder="0,00" value={form.cost_price} data-testid="brand-cost-input" onChange={e => setForm({ ...form, cost_price: e.target.value })} /></label>
+        <button type="submit" className="primary" data-testid="brand-submit-button"><Plus size={15} /> Adicionar</button>
       </form>
       {error && <div className="error" style={{ margin: '0 23px 16px' }} data-testid="brand-form-error">{error}</div>}
+      {success && <div style={{ margin: '0 23px 16px', color: 'var(--green)', fontSize: 12, fontWeight: 700 }} data-testid="brand-form-success">{success}</div>}
     </section>
     <section className="panel table-panel"><div className="table-wrap"><table className="brand-table"><thead><tr><th>CÓDIGO</th><th>MARCA</th><th>CATEGORIA</th><th>CUSTO SOMENTE ÁGUA</th><th>CUSTO VENDA COMPLETA</th><th>MARGEM ALVO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
       {brands.map(b => { const active = b.active !== false; return <tr key={b.id} data-testid={`brand-row-${b.id}`}>
-        <td>{b.code || '—'}</td><td><b>{b.name}</b></td>
-        <td>{editingCategory === b.id
+        <td data-label="Código">{b.code || '—'}</td><td data-label="Marca"><b>{b.name}</b></td>
+        <td data-label="Categoria">{editingCategory === b.id
           ? <div className="row-actions"><input autoFocus style={{ width: 110 }} value={categoryDraft} data-testid={`brand-category-edit-${b.id}`} onChange={e => setCategoryDraft(e.target.value)} /><button type="button" className="action-btn approve" data-testid={`brand-category-save-${b.id}`} onClick={() => saveCategory(b)}><Check size={13} /></button></div>
           : <button type="button" className="action-btn ghost" data-testid={`brand-category-${b.id}`} onClick={() => { setEditingCategory(b.id); setCategoryDraft(b.category || ''); }}>{b.category || <span className="muted">definir</span>} <Pencil size={12} /></button>}
         </td>
-        <td>{editingCost === b.id
+        <td data-label="Custo somente água">{editingCost === b.id
           ? <div className="row-actions"><input type="number" step="0.01" autoFocus style={{ width: 90 }} value={costDraft} data-testid={`brand-cost-edit-${b.id}`} onChange={e => setCostDraft(e.target.value)} /><button type="button" className="action-btn approve" data-testid={`brand-cost-save-${b.id}`} onClick={() => saveCost(b)}><Check size={13} /></button></div>
           : <button type="button" className="action-btn ghost" data-testid={`brand-cost-${b.id}`} onClick={() => { setEditingCost(b.id); setCostDraft(b.cost_price ?? ''); }}>{b.cost_price ? money(b.cost_price) : <span className="muted">definir</span>} <Pencil size={12} /></button>}
         </td>
-        <td>{editingCostFull === b.id
+        <td data-label="Custo venda completa">{editingCostFull === b.id
           ? <div className="row-actions"><input type="number" step="0.01" autoFocus style={{ width: 90 }} value={costFullDraft} data-testid={`brand-cost-full-edit-${b.id}`} onChange={e => setCostFullDraft(e.target.value)} /><button type="button" className="action-btn approve" data-testid={`brand-cost-full-save-${b.id}`} onClick={() => saveCostFull(b)}><Check size={13} /></button></div>
           : <button type="button" className="action-btn ghost" data-testid={`brand-cost-full-${b.id}`} onClick={() => { setEditingCostFull(b.id); setCostFullDraft(b.cost_price_full ?? ''); }}>{b.cost_price_full ? money(b.cost_price_full) : <span className="muted">= custo somente água</span>} <Pencil size={12} /></button>}
         </td>
-        <td>{editingMargin === b.id
+        <td data-label="Margem alvo">{editingMargin === b.id
           ? <div className="row-actions"><input type="number" step="1" autoFocus style={{ width: 70 }} value={marginDraft} data-testid={`brand-margin-edit-${b.id}`} onChange={e => setMarginDraft(e.target.value)} /><button type="button" className="action-btn approve" data-testid={`brand-margin-save-${b.id}`} onClick={() => saveMargin(b)}><Check size={13} /></button></div>
           : <button type="button" className="action-btn ghost" data-testid={`brand-margin-${b.id}`} onClick={() => { setEditingMargin(b.id); setMarginDraft(b.target_margin != null ? Math.round(b.target_margin * 100) : ''); }}>{b.target_margin != null ? `${Math.round(b.target_margin * 100)}%` : <span className="muted">padrão (30%)</span>} <Pencil size={12} /></button>}
         </td>
-        <td><span className={`tag ${active ? 'green' : 'gray'}`}>{active ? 'Ativa' : 'Inativa'}</span></td>
-        <td><div className="row-actions">
+        <td data-label="Situação"><span className={`tag ${active ? 'green' : 'gray'}`}>{active ? 'Ativa' : 'Inativa'}</span></td>
+        <td data-label="Ações"><div className="row-actions">
           <button className="action-btn ghost" data-testid={`brand-history-${b.id}`} onClick={() => openHistory(b)}><Clock3 size={13} /> Histórico</button>
           <button className="action-btn ghost" data-testid={`brand-toggle-${b.id}`} onClick={() => toggleActive(b)}>{active ? 'Desativar' : 'Ativar'}</button>
           <button className="action-btn reject" aria-label="Excluir marca" data-testid={`brand-delete-${b.id}`} onClick={() => remove(b)}><Trash2 size={13} /></button>

@@ -772,7 +772,17 @@ async def set_deposito(data: DepositoInput, user=Depends(admin_user)):
 @api.get("/brands")
 async def brands(user=Depends(current_user)): return await list_resource("brands")
 @api.post("/brands")
-async def add_brand(data: ResourceInput, user=Depends(admin_user)): return await create_resource("brands", data, user)
+async def add_brand(data: ResourceInput, user=Depends(admin_user)):
+    await ensure_unique_name("brands", data.name, "uma marca")
+    if data.code:
+        if await db.brands.find_one({"code": data.code}, {"_id": 0, "id": 1}):
+            raise HTTPException(409, f"Já existe uma marca com o código \"{data.code}\".")
+    if data.cost_price is not None and float(data.cost_price) < 0:
+        raise HTTPException(400, "O custo de compra não pode ser negativo.")
+    if data.cost_price_full is not None and float(data.cost_price_full) < 0:
+        raise HTTPException(400, "O custo da venda completa não pode ser negativo.")
+    data.name = data.name.strip()
+    return await create_resource("brands", data, user)
 @api.patch("/brands/{item_id}")
 async def update_brand(item_id: str, data: ResourceInput, user=Depends(admin_user)):
     before = await db.brands.find_one({"id": item_id}, {"_id": 0})
