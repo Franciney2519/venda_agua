@@ -862,8 +862,11 @@ async def daily_entries(date: Optional[str] = None, start: Optional[str] = None,
         if start: rng["$gte"] = start
         if end: rng["$lte"] = end
         query["date"] = rng
-    if driver: query["driver"] = driver
-    elif user.get("role") != "admin": query["driver"] = user["name"]
+    # Um motorista só vê os próprios lançamentos: o filtro pelo usuário do
+    # token sempre vence o parâmetro ?driver= da query (senão um motorista
+    # poderia pedir os comprovantes/lançamentos de outro).
+    if user.get("role") != "admin": query["driver"] = user["name"]
+    elif driver: query["driver"] = driver
     if customer: query["customer"] = {"$regex": re.escape(customer), "$options": "i"}
     if entry_number: query["entry_number"] = entry_number
     if codigo_viagem:
