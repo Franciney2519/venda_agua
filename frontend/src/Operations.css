@@ -745,3 +745,44 @@ body.drag-active, body.drag-active *{user-select:none;-webkit-user-select:none}
 .mob-toast{bottom:auto;top:calc(72px * var(--s))}
 /* Tela baixa e estreita: ícone em cima do rótulo, senão "Despesas" invade as abas vizinhas. */
 @media(max-height:520px) and (max-width:400px){.mob-bottom-nav button{flex-direction:column;gap:2px;padding:4px 2px}.mob-bottom-nav button svg{width:18px;height:18px}.mob-bottom-nav button span{font-size:calc(10px * var(--s))}}
+
+/* Modal de cliente (admin): a grade do modal não tinha coluna definida, então
+   a coluna implícita `auto` crescia até o max-content dos filhos (rótulo longo
+   de produtos + linha de 3 campos) e o modal ganhava rolagem lateral em
+   qualquer tela — no celular o botão "Adicionar outro produto" ficava fora
+   da vista. minmax(0,1fr) prende a coluna à largura do modal e min-width:0
+   deixa os filhos encolherem para caber nela. */
+.quick-modal{grid-template-columns:minmax(0,1fr)}
+.quick-modal>*{min-width:0}
+/* Linha de produto: sem min-width:0 os campos (tamanho padrão do input) forçam
+   as colunas `fr` a crescer e a linha estoura o modal mesmo no desktop. */
+.brand-price-row input{min-width:0;width:100%}
+/* Botão "Adicionar outro produto": alvo de toque de 48px em todas as telas
+   (o seletor com .app-shell .modal-backdrop vence a regra de 44px de
+   DesignPolish.css, que usa :is() com `.filter-row button`). */
+.app-shell .modal-backdrop button.ghost-btn[data-testid="modal-add-brand"]{justify-content:center;min-height:48px;width:100%}
+/* Modal de cliente no celular e no tablet (Diane, 03/12): a linha de produto era
+   uma grade fixa de 3 colunas (produto + 2 preços) sem versão para tela pequena.
+   No celular ela estourava a largura do modal, o modal virava rolagem lateral e
+   o botão "Adicionar outro produto" ficava fora da vista — arrastar para o lado
+   dentro dos campos não rolava. Até o breakpoint md do Tailwind (768px) os
+   campos empilham e o botão fica em largura total, sem precisar arrastar para
+   o lado. A partir de 769px (tablet deitado/desktop) o layout de 3 colunas é
+   o mesmo de antes. Os seletores com .app-shell .modal-backdrop vencem a
+   especificidade do padding do modal em DesignPolish.css (carregado depois). */
+@media(max-width:768px){
+  .app-shell .modal-backdrop .quick-modal{padding:20px 16px;overflow-x:hidden}
+  .app-shell .modal-backdrop .quick-modal>*{min-width:0}
+  .app-shell .modal-backdrop .quick-modal input,.app-shell .modal-backdrop .quick-modal select{min-width:0}
+  .brand-price-row{grid-template-columns:1fr}
+  .brand-price-row .action-btn{justify-self:end}
+}
+/* Celular bem estreito (<=360px): menos respiro do backdrop para o modal ganhar largura. */
+@media(max-width:360px){
+  .modal-backdrop{padding:12px}
+}
+/* Tela baixa (celular deitado): o mapa do modal fica mais baixo para o botão
+   "Adicionar outro produto" aparecer com menos rolagem vertical. */
+@media(max-height:520px){
+  .quick-modal .rmap-map{height:180px!important}
+}
