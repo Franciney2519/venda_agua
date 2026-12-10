@@ -629,16 +629,6 @@
   isolation: isolate;
 }
 
-.mobile-app::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: url("./assets/logo.png") center 52% / min(74vw, 320px) no-repeat;
-  opacity: 0.035;
-}
-
 .mobile-app.dark {
   --bg: #0c1723;
   --text: #e7eef5;
@@ -651,10 +641,6 @@
   --link: #82c1f3;
   --ok: #54c99a;
   --ok-soft: #12352c;
-}
-
-.mobile-app.dark::before {
-  opacity: 0.045;
 }
 
 .mobile-app :is(button, a, input, select, canvas):focus-visible {

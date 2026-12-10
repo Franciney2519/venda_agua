@@ -111,7 +111,7 @@
 .mob-bottom-nav{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
 .mob-bottom-nav button{min-height:64px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:6px 10px;border-top:4px solid transparent;color:var(--neutral-700)}
 .mob-bottom-nav button span{font-size:calc(11px * var(--s));font-weight:600}
-.mob-bottom-nav button.active{border-top-color:var(--accent);color:var(--text)}
+.mob-bottom-nav button.active{border-top-color:var(--accent);color:var(--accent);background:var(--accent-soft);border-radius:10px 10px 0 0}
 .mob-toast{pointer-events:none;position:absolute;left:12px;right:12px;bottom:84px;z-index:60;background:var(--text);color:var(--bg);padding:14px 16px;font-size:calc(15px * var(--s));font-weight:600;box-shadow:var(--shadow-lg)}
 
 /* texto */
@@ -298,7 +298,11 @@
 .mob-sum-row b{font-size:calc(22px * var(--s));flex:none}
 .mob-sign-head{display:flex;justify-content:space-between;align-items:center}
 .mob-sign-box{position:relative;border:1px solid var(--line);background:#fff}
-.mob-sign-box canvas{display:block;width:100%;height:220px;touch-action:none;cursor:crosshair}
+.mob-sign-box canvas{display:block;width:100%;height:260px;touch-action:none;cursor:crosshair}
+.mob-pen-colors{display:flex;gap:8px;padding:2px 0 10px}
+.mob-pen-colors button{min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:999px;font-size:calc(13px * var(--s));font-weight:700;color:var(--neutral-700)}
+.mob-pen-colors button i{width:14px;height:14px;border-radius:50%;flex:none}
+.mob-pen-colors button.on{border-color:var(--text);background:var(--neutral-200);color:var(--text)}
 .mob-sign-guide{position:absolute;left:12px;right:12px;bottom:36px;border-bottom:1px solid #bab6b6;pointer-events:none}
 .mob-sign-hint{position:absolute;left:12px;bottom:12px;font-size:calc(12px * var(--s));color:#7d7979;pointer-events:none}
 .mob-launch-foot{flex:none;display:flex;align-items:stretch;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
@@ -446,7 +450,10 @@
 .mob-signature-screen{position:absolute;inset:0;z-index:50;background:var(--bg);color:var(--text);padding:16px;display:flex;flex-direction:column;gap:10px}
 .mob-sign-title{font-size:calc(24px * var(--s));font-weight:800;line-height:1.1;margin:0}
 .mob-sign-sub{font-size:calc(14px * var(--s));color:var(--neutral-700);margin:0}
-.mob-sign-colors{display:none}
+.mob-sign-colors{display:flex;align-items:center;gap:10px}
+.mob-sign-colors>span{font-size:calc(13px * var(--s));font-weight:700;color:var(--neutral-700)}
+.mob-sign-colors button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0;flex:none}
+.mob-sign-colors button.active{border-color:var(--text);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
 .mob-sign-area{flex:1;min-height:180px;border:1px solid var(--line);background:#fff;position:relative;overflow:hidden}
 .mob-sign-area canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .mob-sign-placeholder{position:absolute;left:12px;bottom:12px;color:#7d7979;font-size:calc(12px * var(--s));pointer-events:none}
