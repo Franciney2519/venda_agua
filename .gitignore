@@ -88,3 +88,7 @@ frontend/.envfrontend/node_modules/.cache/default-development/0.pack
 
 # Database backups
 backend/backups/
+
+# E2E (Playwright) — artefatos gerados pelos agentes de teste
+frontend/tests-e2e/test-results/
+frontend/tests-e2e/playwright-report/

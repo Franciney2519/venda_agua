@@ -48,8 +48,10 @@ function buildReceiptDoc(entry) {
     headStyles: { fillColor: [8, 120, 209] },
   });
   y = doc.lastAutoTable.finalY + 10;
-  doc.setFontSize(12); doc.setTextColor(16, 37, 63);
-  doc.text(`Total: ${money(entry.total)}`, 14, y); y += 8;
+  doc.setFillColor(234, 245, 253); doc.rect(14, y - 6, 182, 11, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(8, 120, 209);
+  doc.text(`Total: ${money(entry.total)}`, 17, y + 2); y += 10;
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(9); doc.setTextColor(80, 100, 120);
   if (entry.pix_value > 0) { doc.text(`Pix: ${money(entry.pix_value)}`, 14, y); y += 6; }
   if (entry.cash_value > 0) { doc.text(`Dinheiro: ${money(entry.cash_value)}`, 14, y); y += 6; }
@@ -71,14 +73,28 @@ function buildReceiptDoc(entry) {
     doc.setFontSize(9); doc.setTextColor(213, 78, 78);
     doc.text('Sem assinatura registrada para este lançamento.', 14, y);
   }
+  doc.setFontSize(9); doc.setTextColor(8, 120, 209);
+  doc.text('Obrigado pela preferência! — Distribuidora Diane', 14, 282);
+  doc.setFontSize(8); doc.setTextColor(110, 130, 152);
+  doc.text('Qualquer dúvida, fale com a Distribuidora Diane.', 14, 287);
   return doc;
 }
 
 function receiptFileName(entry) { return `comprovante-${entry.entry_number || entry.id.slice(0, 8)}.pdf`; }
 function downloadReceiptPdf(entry) { buildReceiptDoc(entry).save(receiptFileName(entry)); }
 
+function receiptPaySummary(entry) {
+  const parts = [];
+  if (entry.pix_value > 0) parts.push(`Pix ${money(entry.pix_value)}`);
+  if (entry.cash_value > 0) parts.push(`Dinheiro ${money(entry.cash_value)}`);
+  if (entry.comp_value > 0) parts.push(`A prazo (${entry.comp_days || 15} dias${entry.due_date ? `, vence ${entry.due_date}` : ''}) ${money(entry.comp_value)}`);
+  return parts.join(' + ') || 'Pagamento a confirmar';
+}
+
 function receiptWhatsappMessage(entry) {
-  return `Olá! Segue o comprovante da entrega Nº ${entry.entry_number || ''} no valor de ${money(entry.total)}.`;
+  const items = entryItemsList(entry).map(it => `• ${it.quantity}x ${it.brand} — ${money((it.quantity || 0) * (it.price || 0))}`).join('\n');
+  const dt = formatDateTimeManaus(entry.created_at);
+  return `Obrigado pela preferência${entry.customer ? `, ${entry.customer}` : ''}! Segue o comprovante da sua entrega${entry.entry_number ? ` Nº ${entry.entry_number}` : ''} — Distribuidora Diane.\n\n${items}\n\nTotal: ${money(entry.total)}\nPagamento: ${receiptPaySummary(entry)}\nData: ${dt}\n\nQualquer dúvida, é só chamar a gente. Até a próxima!`;
 }
 function whatsappTextLink(phone, text) {
   const digits = (phone || '').replace(/\D/g, '');
@@ -201,6 +217,7 @@ function Login({ onLogin }) {
   }
   const isLogin = mode === 'login', isSignup = mode === 'signup', isForgot = mode === 'forgot';
   return <div className="login-page"><div className="login-art"><div className="login-brand"><img src={logoImg} alt="Distribuidora Diane" className="login-logo" /> Distribuidora <span>Diane</span></div><div className="login-quote">Água em movimento.<br /><em>Operação sob controle.</em></div></div>
+    <div className="login-mobile-brand"><span className="login-mobile-mark"><Droplets size={30} /></span><span>Distribuidora <b>Diane</b></span><small>Água na porta, operação sob controle</small></div>
     <form className="login-form" onSubmit={submit}>
       <p className="eyebrow">{isLogin ? 'BEM-VINDO DE VOLTA' : isSignup ? 'CRIAR CONTA' : 'RECUPERAR ACESSO'}</p>
       <h1>{isLogin ? 'Acesse sua operação' : isSignup ? 'Cadastre-se para começar' : 'Esqueceu a senha?'}</h1>
@@ -338,7 +355,7 @@ function Dashboard({ data, onRefresh, refreshing, lastUpdated, isDriver }) {
       <Stat label="Alertas de estoque" value={data?.products?.filter(x => x.quantity < x.minimum).length || 0} detail="Itens abaixo do mínimo" Icon={AlertTriangle} tone="red" />
     </div>
     <div className="dashboard-grid">
-      {!isDriver && <section className="panel performance"><div className="panel-head"><div><h3>Desempenho financeiro</h3><p className="muted">Últimos 6 meses · passe o mouse para ver os detalhes</p></div><BarChart3 className="blue-text" /></div><PerformanceChart refreshKey={lastUpdated} /></section>}
+      {!isDriver && <section className="panel performance"><div className="panel-head"><div><h3>Desempenho financeiro</h3><p className="muted">Últimos 6 meses · toque nas barras para ver os detalhes</p></div><BarChart3 className="blue-text" /></div><PerformanceChart refreshKey={lastUpdated} /></section>}
       <section className="panel route-panel">
         <div className="panel-head"><div><h3>Últimos lançamentos</h3><p className="muted">Controle Diário de hoje</p></div><CalendarCheck size={20} className="blue-text" /></div>
         {today.length === 0 && <p className="muted" style={{ padding: '8px 0' }}>Nenhum lançamento ainda hoje.</p>}
@@ -1947,9 +1964,8 @@ function MobileTripStartConfirm({ trip, customers = [], busy, cancelLabel = 'Vol
 }
 
 function MobileHeader({ user, title, theme, onToggleTheme, onLogout }) {
-  const today = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Manaus', weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
   return <header className="mob-header">
-    <div className="mob-header-text"><span className="mob-eyebrow">Portal do entregador · {today}</span><b data-testid="mob-title">{title}</b></div>
+    <div className="mob-header-text"><span className="mob-eyebrow">Distribuidora Diane</span><b data-testid="mob-title">{title}</b></div>
     <button type="button" className="mob-theme-btn" data-testid="mob-theme-toggle" aria-label={theme === 'dark' ? 'Usar fundo claro' : 'Usar fundo escuro'} onClick={onToggleTheme}>{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
     <span className="mob-avatar" role="img" aria-label={`Entregador: ${user.name}`}>{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
     <button type="button" className="mob-theme-btn" data-testid="mob-header-logout" aria-label="Sair da conta" onClick={onLogout}><LogOut size={20} /></button>
@@ -2162,6 +2178,10 @@ function MobileStepper({ value, onDec, onInc, onInc5, onType, small, testid, lab
 
 function MobileSignatureBox({ canvasRef, onSigned }) {
   const drawing = useRef(false), last = useRef([0, 0]);
+  const [penColor, setPenColor] = useState('#10253f');
+  const penColorRef = useRef(penColor);
+  penColorRef.current = penColor;
+  const PEN_COLORS = [['#10253f', 'Preto'], ['#0878d1', 'Azul'], ['#c0392b', 'Vermelho']];
   useEffect(() => {
     const c = canvasRef.current; if (!c) return undefined;
     const d = window.devicePixelRatio || 1;
@@ -2174,7 +2194,7 @@ function MobileSignatureBox({ canvasRef, onSigned }) {
   function move(e) {
     if (!drawing.current) return;
     const ctx = canvasRef.current.getContext('2d'), p = pt(e);
-    ctx.strokeStyle = '#10253f'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = penColorRef.current; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(last.current[0], last.current[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last.current = p;
     onSigned(true);
   }
@@ -2182,6 +2202,9 @@ function MobileSignatureBox({ canvasRef, onSigned }) {
   function clear() { const c = canvasRef.current; c.getContext('2d').clearRect(0, 0, c.width, c.height); onSigned(false); }
   return <div className="mob-field">
     <div className="mob-sign-head"><b className="mob-label">Assinatura do cliente</b><button type="button" className="mob-link" data-testid="signature-clear" onClick={clear}><Eraser size={16} />Limpar</button></div>
+    <div className="mob-pen-colors" role="group" aria-label="Cor da caneta">
+      {PEN_COLORS.map(([color, label]) => <button key={color} type="button" className={penColor === color ? 'on' : ''} aria-label={`Caneta ${label}`} aria-pressed={penColor === color} data-testid={`signature-color-${label.toLowerCase()}`} onClick={() => setPenColor(color)}><i style={{ background: color }} />{label}</button>)}
+    </div>
     <div className="mob-sign-box">
       <canvas ref={canvasRef} data-testid="signature-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} />
       <span className="mob-sign-guide" />
@@ -2330,7 +2353,7 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   return <>
     <div className="mob-launch-head">
       <button type="button" className="mob-sq" aria-label={step === 1 ? 'Fechar' : 'Voltar'} data-testid="mob-panel-close" onClick={() => step === 1 ? onClose() : setStep(step - 1)}>{step === 1 ? <X size={20} /> : <ArrowLeft size={20} />}</button>
-      <div><span className="mob-eyebrow">Parada {pad2(stop.seq)}</span><b>{stop.name}</b></div>
+      <div><span className="mob-eyebrow">Parada {pad2(stop.seq)}</span><b>{stop.name}</b>{stop.address && <small className="mob-muted" style={{ display: 'block', marginTop: 2 }}>{stop.address}</small>}</div>
     </div>
     <div className="mob-steps">{LAUNCH_STEPS.map((label, i) => <div key={label} className={i + 1 === step ? 'now' : i + 1 < step ? 'past' : ''} data-testid={`mob-step-${i + 1}`}>{i + 1} {label}</div>)}</div>
 
@@ -2753,7 +2776,7 @@ function MobileReceiptPrompt({ entry, customer, onSavePhone, onClose }) {
         <div><h3>Comprovante da entrega</h3><p>{entry.customer}{entry.entry_number ? ` · Nº ${entry.entry_number}` : ''} · {money(entry.total)}</p></div>
         <button aria-label="Fechar" type="button" className="mob-close" data-testid="mob-receipt-close" onClick={onClose}><X size={18} /></button>
       </div>
-      <p className="muted" style={{ padding: '0 2px 12px' }}>O cliente quer o comprovante de entrega?</p>
+      <p className="muted" style={{ padding: '0 2px 12px' }}>Enviar o comprovante para o cliente? Ele recebe o PDF com os itens, o total e a assinatura.</p>
       {!customer?.phone && !sent && <label className="mob-field-md">Telefone do cliente (WhatsApp, opcional)<input value={phone} placeholder="ex: 5592999999999" data-testid="mob-receipt-phone" onChange={e => setPhone(e.target.value)} /></label>}
       <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
         <button type="button" className="mob-outline-btn" data-testid="mob-receipt-skip" onClick={onClose}>Não precisa</button>
