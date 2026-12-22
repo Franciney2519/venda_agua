@@ -14,6 +14,10 @@ navegador, contra uma API mockada — sem tocar em dados reais. Cobrem:
 3. **Layout responsivo** (`tests/responsivo.spec.js`): sem rolagem horizontal
    em celular pequeno (360px), tablet (768px) e desktop (1280px), com prints
    salvos em `frontend/tests-e2e/test-results/screenshots/`.
+4. **Rota anterior aberta** (`tests/rota-anterior.spec.js`): continuar no dia
+   seguinte os lançamentos de uma rota que ficou em execução (lançamento na
+   data da rota), concluir com aviso de quem ficou sem lançamento, dia
+   anterior fechado e layout nos três tamanhos.
 
 ```bash
 cd frontend
