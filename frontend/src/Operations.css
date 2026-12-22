@@ -500,6 +500,13 @@
 .mob-confirm{border-radius:12px}
 .mob-alert,.mob-mfblock{border:1px solid var(--warn-300);border-radius:12px}
 .mob-alert.col .mob-mfitem{padding:10px 0 0;border-bottom:0;border-top:1px solid var(--warn-300)}
+/* Rota anterior aberta: continuar lançando (principal) ou concluir. */
+.mob-stuck-item{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--warn-300)}
+.mob-stuck-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mob-stuck-info b{color:var(--warn-900)}
+.mob-stuck-info small{font-size:calc(12px * var(--s));color:var(--warn-800)}
+.mob-stuck-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+@media(min-width:560px){.mob-stuck-actions{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 .mob-alert .mob-mfitem b{color:var(--warn-900)}
 .mob-band{background:var(--neutral-200);color:var(--text);border-radius:12px;border:1px solid var(--line)}
 .mob-poster{background:var(--neutral-100);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm)}

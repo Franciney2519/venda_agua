@@ -2053,15 +2053,29 @@ function MobileDoneTrips({ viagens, entries, onReceipt }) {
   </section>;
 }
 
-function MobileStuckTrips({ viagens, onFinalizar }) {
+// Rota de outro dia que ficou em execução: dá para continuar lançando nela
+// (os lançamentos entram na data da rota) ou concluir direto. Continuar é a
+// ação principal — concluir sem lançar não tem volta para o entregador.
+function MobileStuckTrips({ viagens, entries, onContinuar, onFinalizar }) {
   const [asking, setAsking] = useState(null);
   if (!viagens?.length) return null;
+  const pendentesDe = v => orderedClients(v).filter(({ c, r }) => c.status !== 'nao_entregue'
+    && !(entries || []).some(e => e.viagem_id === v.id && entryOfStop(e, r.id, c.name))).length;
   return <section className="mob-alert col" data-testid="mob-stuck-trips">
     <div className="mob-alert-head"><TriangleAlert size={20} /><b>Rota anterior ainda aberta</b></div>
-    <span>Conclua para liberar as rotas de hoje.</span>
-    {viagens.map(v => asking === v.id
-      ? <MobileConfirm key={v.id} testid={`mob-stuck-confirm-${v.id}`} title={`Concluir a rota de ${shortDate(v.date)}?`} text="O que sobrou da carga volta para o estoque." confirmLabel="Concluir" onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); onFinalizar(v); }} />
-      : <MobBtn key={v.id} kind="warn" h={48} lead={Flag} data-testid={`mob-stuck-finalizar-${v.id}`} onClick={() => setAsking(v.id)}>{TURNO_LABELS[v.turno]} de {shortDate(v.date)} · {v.codigo_viagem}</MobBtn>)}
+    <span>Você pode continuar os lançamentos dela ou concluir a rota. As rotas de hoje liberam depois que ela for concluída.</span>
+    {viagens.map(v => {
+      const pendentes = pendentesDe(v);
+      return asking === v.id
+        ? <MobileConfirm key={v.id} testid={`mob-stuck-confirm-${v.id}`} title={`Concluir a rota de ${shortDate(v.date)}?`} text={`${pendentes > 0 ? `${pendentes === 1 ? '1 cliente ainda está' : `${pendentes} clientes ainda estão`} sem lançamento. Depois de concluir, não dá para lançar nessa rota. ` : ''}O que sobrou da carga volta para o estoque.`} confirmLabel="Concluir rota" onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); onFinalizar(v); }} />
+        : <div className="mob-stuck-item" key={v.id} data-testid={`mob-stuck-trip-${v.id}`}>
+          <span className="mob-stuck-info"><b>{TURNO_LABELS[v.turno]} de {shortDate(v.date)} · Rota {v.numero}</b><small>{v.codigo_viagem}{pendentes > 0 ? ` · ${pendentes === 1 ? '1 cliente sem lançamento' : `${pendentes} clientes sem lançamento`}` : ' · todos os clientes lançados'}</small></span>
+          <div className="mob-stuck-actions">
+            <MobBtn h={56} lead={Pencil} icon={ArrowRight} data-testid={`mob-stuck-continuar-${v.id}`} onClick={() => onContinuar(v)}>Continuar lançamentos</MobBtn>
+            <MobBtn kind="outline" h={52} lead={Flag} data-testid={`mob-stuck-finalizar-${v.id}`} onClick={() => setAsking(v.id)}>Concluir rota</MobBtn>
+          </div>
+        </div>;
+    })}
   </section>
 }
 
@@ -2446,7 +2460,7 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   </>
 }
 
-function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, viagens, stops, entries, date, search, setSearch, mfPending, viagensPresas, onFinalizarPresa, dayClosed, onOpenStop, onOpenViagens, onStartTrip, onFinishTrip, offRoute, onPickOffRoute, onReceipt, onEditEntry, onDeleteEntry, onIncludeMf }) {
+function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, viagens, stops, entries, date, search, setSearch, mfPending, viagensPresas, onContinuarPresa, onFinalizarPresa, retomada, onExitRetomada, dayClosed, onOpenStop, onOpenViagens, onStartTrip, onFinishTrip, offRoute, onPickOffRoute, onReceipt, onEditEntry, onDeleteEntry, onIncludeMf }) {
   const [startAsk, setStartAsk] = useState(false);
   const [starting, setStarting] = useState(false);
   const [finishAsk, setFinishAsk] = useState(false);
@@ -2503,10 +2517,10 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
   const sobraTotal = sobraProdutos.reduce((a, p) => a + p.qty, 0);
 
   return <>
-    <MobileStuckTrips viagens={viagensPresas} onFinalizar={onFinalizarPresa} />
-    {dayClosed && <section className="mob-band" data-testid="mob-day-closed-summary"><Lock size={20} /><b>Dia fechado. Lançamentos bloqueados.</b></section>}
+    <MobileStuckTrips viagens={viagensPresas} entries={entries} onContinuar={onContinuarPresa} onFinalizar={onFinalizarPresa} />
+    {dayClosed && <section className="mob-band" data-testid="mob-day-closed-summary"><Lock size={20} /><b>{retomada ? `Dia ${shortDate(date)} fechado. Peça ao administrador para reabrir para lançar.` : 'Dia fechado. Lançamentos bloqueados.'}</b></section>}
 
-    {!viagemAtiva && !dayClosed && <section className="mob-poster" data-testid="mob-trip-banner">
+    {!viagemAtiva && !dayClosed && !viagensPresas.length && <section className="mob-poster" data-testid="mob-trip-banner">
       <span className="mob-eyebrow">{lastDone ? `Rota ${lastDone.numero} concluída` : 'Nenhuma rota em execução'}</span>
       <b>{plannedEmpty ? `${lastDone ? 'Próxima: ' : ''}Rota ${nextPlanned.numero} ainda sem clientes.` : nextPlanned ? `${lastDone ? 'Próxima: ' : ''}Rota ${nextPlanned.numero} pronta para sair.` : lastDone ? 'Quer fazer outra rota hoje?' : 'Crie a rota para liberar os lançamentos.'}</b>
       {plannedEmpty
@@ -2524,9 +2538,14 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
 
     {viagemAtiva && <section className="mob-tripbar" data-testid="mob-trip-banner">
       <div className="mob-tripbar-top">
-        <div><span className="mob-eyebrow red"><i />Rota em execução</span><b>{TURNO_LABELS[viagemAtiva.turno]} · Rota {viagemAtiva.numero} · {viagemAtiva.codigo_viagem}</b></div>
-        <MobBtn kind="outline" h={44} icon={ChevronRight} data-testid="mob-open-viagens" onClick={() => onOpenViagens(viagemAtiva.id)}>Rotas</MobBtn>
+        <div><span className="mob-eyebrow red"><i />{retomada ? `Rota anterior · ${shortDate(viagemAtiva.date)}` : 'Rota em execução'}</span><b>{TURNO_LABELS[viagemAtiva.turno]} · Rota {viagemAtiva.numero} · {viagemAtiva.codigo_viagem}</b>{retomada && <span className="mob-muted" data-testid="mob-retomada-note">Continuando os lançamentos: eles entram em {shortDate(viagemAtiva.date)}, a data desta rota.</span>}</div>
+        {retomada
+          ? <MobBtn kind="outline" h={44} lead={ArrowLeft} data-testid="mob-retomada-voltar" onClick={onExitRetomada}>Voltar</MobBtn>
+          : <MobBtn kind="outline" h={44} icon={ChevronRight} data-testid="mob-open-viagens" onClick={() => onOpenViagens(viagemAtiva.id)}>Rotas</MobBtn>}
       </div>
+      {retomada && (finishAsk
+        ? <MobileConfirm testid="mob-retomada-finish-confirm" title={`Concluir a rota de ${shortDate(viagemAtiva.date)}?`} text={`${pending.length > 0 ? `${pending.length === 1 ? '1 cliente ainda está' : `${pending.length} clientes ainda estão`} sem lançamento. Depois de concluir, não dá para lançar nessa rota. ` : ''}O que sobrou da carga volta para o estoque.`} confirmLabel="Concluir rota" onCancel={() => setFinishAsk(false)} onConfirm={() => { setFinishAsk(false); onFinishTrip(viagemAtiva); }} />
+        : <MobBtn kind="outline" h={52} lead={Flag} data-testid="mob-retomada-concluir" onClick={askFinish}>Concluir rota</MobBtn>)}
       <div className="mob-carga">
         {carga ? <div className="mob-bar"><div className={atual > carga ? 'over' : ''} style={{ width: `${Math.min(100, Math.round(atual / carga * 100))}%` }} /></div> : null}
         <span data-testid="mob-carga-label">Carga {carga ? `${atual}/${carga} un` : `${atual} un entregues`}</span>
@@ -2551,21 +2570,23 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
         <b className="mob-h24">{done.length} entregue{done.length === 1 ? '' : 's'}{failed.length > 0 ? ` · ${failed.length} não entregue${failed.length === 1 ? '' : 's'}` : ''} · {money(tripTotal)}</b>
         <span className="mob-muted">Todas as paradas foram registradas. Encerre a rota para devolver a sobra da carga.</span>
       </div>
-      {finishAsk
+      {retomada
+        ? <span className="mob-muted">Use o botão Concluir rota acima para encerrar e liberar as rotas de hoje.</span>
+        : finishAsk
         ? <MobileConfirm testid="mob-finish-confirm" title="Encerrar a rota?" text={cargaPorProduto.length ? `${sobraTotal > 0 ? `${sobraTotal === 1 ? 'Volta' : 'Voltam'} para o estoque: ${sobraProdutos.map(p => `${p.qty} ${p.brand}`).join(', ')}. ` : 'Toda a carga foi entregue. '}Depois de encerrar, a rota fica só para consulta.` : `${!carga || diff === 0 ? '' : diff > 0 ? `${diff === 1 ? 'Sobra' : 'Sobram'} ${diff} un no caminhão (${atual}/${carga} entregues) — voltam para o estoque. ` : `Foram lançadas ${-diff} unidade(s) a mais que a carga total (${atual}/${carga}). `}Depois de encerrar, a rota fica só para consulta.`} confirmLabel="Encerrar rota" onCancel={() => setFinishAsk(false)} onConfirm={() => { setFinishAsk(false); onFinishTrip(viagemAtiva); }} />
         : <MobBtn h={64} lead={Flag} icon={ArrowRight} data-testid="mob-finish-trip" onClick={askFinish}>Encerrar rota</MobBtn>}
     </section>}
 
     {viagemAtiva && stops.length === 0 && <section className="mob-card plain" data-testid="mob-empty-trip">
       <div className="mob-card-body"><b className="mob-h20">Esta rota ainda não tem clientes.</b><span className="mob-muted">Busque abaixo o cliente que aceitar: ao tocar nele, já abre o lançamento com Pix ou dinheiro.</span></div>
-      <MobBtn kind="outline" lead={RouteIcon} icon={ArrowRight} data-testid="mob-build-routes" onClick={() => onOpenViagens(viagemAtiva.id)}>Montar a rota antes</MobBtn>
+      {!retomada && <MobBtn kind="outline" lead={RouteIcon} icon={ArrowRight} data-testid="mob-build-routes" onClick={() => onOpenViagens(viagemAtiva.id)}>Montar a rota antes</MobBtn>}
     </section>}
 
     {stops.length > 0 && <>
       <section className="mob-progress">
         <div><b>{finished.length} de {stops.length} {stops.length === 1 ? 'parada' : 'paradas'}</b><b data-testid="mob-received-today">{money(received)}</b></div>
         <div className="mob-cells">{stops.map(s => <i key={s.key} className={s.status} />)}</div>
-        <span className="mob-muted">Recebido hoje · Pix + dinheiro</span>
+        <span className="mob-muted">{retomada ? `Recebido em ${shortDate(date)}` : 'Recebido hoje'} · Pix + dinheiro</span>
       </section>
 
       {next && <section className="mob-card mob-next" data-testid="mob-next-stop">
@@ -3395,6 +3416,9 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
   const [todaysExpenses, setTodaysExpenses] = useState([]);
   const [viagens, setViagens] = useState([]);
   const [viagensPresas, setViagensPresas] = useState([]);
+  // Rota anterior que o entregador escolheu continuar lançando (id). Enquanto
+  // ela está aberta aqui, é a rota ativa da tela — uma de cada vez.
+  const [retomadaId, setRetomadaId] = useState(null);
   const [mfPending, setMfPending] = useState([]);
   const [dayClosure, setDayClosure] = useState(null);
   const [closingDay, setClosingDay] = useState(false);
@@ -3586,9 +3610,16 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     return acc;
   }, {});
   const viagensComProgresso = viagens.map(v => ({ ...v, quantidade_atual: entregasPorViagem[v.id] || 0 }));
-  const viagemAtiva = viagensComProgresso.find(v => v.status === 'execucao');
+  const viagemHojeAtiva = viagensComProgresso.find(v => v.status === 'execucao');
+  const viagemRetomada = viagensPresas.filter(v => v.id === retomadaId)
+    .map(v => ({ ...v, quantidade_atual: entregasPorViagem[v.id] || 0 }))[0] || null;
+  const viagemAtiva = viagemRetomada || viagemHojeAtiva;
   const cargaRestante = viagemAtiva?.carga_total != null ? Math.max(0, viagemAtiva.carga_total - (viagemAtiva.quantidade_atual || 0)) : null;
   const dayClosed = !!dayClosure?.closed;
+  // Na retomada, quem manda é o fechamento do dia da rota anterior (conferido
+  // ao tocar em Continuar), não o de hoje.
+  const activeDate = viagemAtiva?.date || date;
+  const activeDayClosed = viagemRetomada ? false : dayClosed;
 
   const entriesDaViagem = entries.filter(e => e.viagem_id === viagemAtiva?.id);
   const stops = orderedClients(viagemAtiva).map(({ c, r }, i) => {
@@ -3619,6 +3650,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
   }
   async function finalizarViagem(v) {
     await api.post(`/viagens/${v.id}/finalizar`, {}, auth());
+    if (v.id === retomadaId) setRetomadaId(null);
     setLaunchKey(null);
     setSearch('');
     const [viagensAtualizadas] = await Promise.all([loadViagens(), loadMfPending()]);
@@ -3646,16 +3678,34 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
   const guard = (fn, fallback) => async (...args) => { try { await fn(...args); } catch (e) { showToast(apiError(e, fallback), 6000); } };
   const startTrip = guard(iniciarViagem, 'Não foi possível iniciar a rota.');
   const finishTrip = guard(finalizarViagem, 'Não foi possível encerrar a rota.');
+
+  // Continuar lançando numa rota anterior ainda aberta: ela vira a rota ativa
+  // da tela e os lançamentos entram na data dela. Se aquele dia já foi
+  // fechado, avisa sem abrir (concluir continua possível pelo cartão).
+  async function continuarViagemAnterior(v) {
+    if (viagemAtiva) return showToast(`Conclua a rota ${viagemAtiva.numero} em execução primeiro.`, 5000);
+    try {
+      const { data: fechamento } = await api.get('/daily-closing/status', { ...auth(), params: { date: v.date } });
+      if (fechamento?.closed) return showToast(`O dia ${shortDate(v.date)} já foi fechado. Peça ao administrador para reabrir para continuar lançando nessa rota.`, 8000);
+    } catch { /* sem resposta do fechamento, o lançamento mostra o erro do servidor */ }
+    setRetomadaId(v.id);
+    setTab('rota'); setOpenTripId(null); setLaunchKey(null); setSearch('');
+    showToast(`Continuando a rota de ${shortDate(v.date)}. Lance o que faltou e conclua quando terminar.`, 5000);
+  }
+  function sairDaRetomada() {
+    setRetomadaId(null); setLaunchKey(null); setSearch('');
+    showToast('Você voltou para hoje. A rota anterior continua aberta para continuar ou concluir.', 5000);
+  }
   const deleteEntry = guard(async entry => { await api.delete(`/daily-entries/${entry.id}`, auth()); await Promise.all([loadEntries(), loadViagens(), loadMfPending()]); showToast('Entrega excluída.'); }, 'Não foi possível excluir a entrega.');
 
   function openViagens(tripId) { setTab('viagens'); if (tripId) setOpenTripId(tripId); if (!wide) setLaunchKey(null); }
   function openStop(stop) {
-    if (dayClosed) return showToast('O dia está fechado. Peça ao administrador para reabrir.');
+    if (activeDayClosed) return showToast('O dia está fechado. Peça ao administrador para reabrir.');
     if (!viagemAtiva) return showToast('Inicie a rota antes de lançar.');
     setLaunchKey(stop.key);
   }
   const pickOffRoute = guard(async c => {
-    if (dayClosed) return showToast('O dia está fechado. Peça ao administrador para reabrir.');
+    if (activeDayClosed) return showToast('O dia está fechado. Peça ao administrador para reabrir.');
     const cliente = { id: c.id, name: c.name, brand: brandListOf(c)[0]?.brand, sale_type: 'exchange' };
     const rotaAlvo = viagemAtiva.rotas?.[viagemAtiva.rotas.length - 1];
     const updated = rotaAlvo ? await addRotaCliente(viagemAtiva.id, rotaAlvo.id, cliente) : await addRota(viagemAtiva.id, { clientes: [cliente] });
@@ -3665,7 +3715,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
 
   // Um toque no aviso já encaixa a troca na viagem em execução (ou na próxima planejada).
   const includeMf = async m => {
-    const target = viagemAtiva || viagensComProgresso.find(v => v.status === 'planejada');
+    const target = viagemHojeAtiva || viagensComProgresso.find(v => v.status === 'planejada');
     if (!target) { openViagens(); return showToast('Crie a rota; depois toque de novo em incluir a troca de MF.', 5000); }
     try {
       let rota = (target.rotas || [])[(target.rotas || []).length - 1];
@@ -3707,7 +3757,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     <MobileHeader user={user} title={MOBILE_TITLES[tab]} theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} onLogout={onLogout} />
     <div className="mob-body">
       <main ref={mainRef} className="mob-main"><div className="mob-col">
-        {tab === 'rota' && <MobileRotaTab deposito={deposito} customers={customers} onLocate={s => s.customer ? setLocating(s) : showToast('Cliente fora do cadastro: peça ao admin para cadastrar o endereço.')} onReorder={guard(async keys => { await reorderClientes(viagemAtiva.id, keys); showToast('Sequência de entrega atualizada.'); }, 'Não foi possível salvar a ordem de entrega.')} viagemAtiva={viagemAtiva} viagens={viagensComProgresso} stops={stops} entries={entries} date={date} search={search} setSearch={setSearch} mfPending={mfPending} viagensPresas={viagensPresas} onFinalizarPresa={finishTrip} dayClosed={dayClosed} onOpenStop={openStop} onOpenViagens={openViagens} onStartTrip={startTrip} onFinishTrip={finishTrip} offRoute={offRoute} onPickOffRoute={pickOffRoute} onReceipt={setReceiptEntry} onEditEntry={setEditingEntry} onDeleteEntry={deleteEntry} onIncludeMf={includeMf} />}
+        {tab === 'rota' && <MobileRotaTab deposito={deposito} customers={customers} onLocate={s => s.customer ? setLocating(s) : showToast('Cliente fora do cadastro: peça ao admin para cadastrar o endereço.')} onReorder={guard(async keys => { await reorderClientes(viagemAtiva.id, keys); showToast('Sequência de entrega atualizada.'); }, 'Não foi possível salvar a ordem de entrega.')} viagemAtiva={viagemAtiva} viagens={viagensComProgresso} stops={stops} entries={entries} date={activeDate} search={search} setSearch={setSearch} mfPending={viagemRetomada ? [] : mfPending} viagensPresas={viagensPresas.filter(v => v.id !== retomadaId)} onContinuarPresa={continuarViagemAnterior} onFinalizarPresa={finishTrip} retomada={!!viagemRetomada} onExitRetomada={sairDaRetomada} dayClosed={activeDayClosed} onOpenStop={openStop} onOpenViagens={openViagens} onStartTrip={startTrip} onFinishTrip={finishTrip} offRoute={offRoute} onPickOffRoute={pickOffRoute} onReceipt={setReceiptEntry} onEditEntry={setEditingEntry} onDeleteEntry={deleteEntry} onIncludeMf={includeMf} />}
         {tab === 'viagens' && <MobileViagensScreen viagens={viagensComProgresso} customers={customers} entries={entries} mfPending={mfPending} dayClosed={dayClosed} viagemAtiva={viagemAtiva} openTripId={openTripId} setOpenTripId={setOpenTripId} onBack={() => setTab('rota')} onCreate={createViagem} onIniciar={iniciarViagem} onFinalizar={finalizarViagem} onDelete={deleteViagem} onAddRota={addRota} onAddRotaCliente={addRotaCliente} onUpdateRotaCliente={updateRotaCliente} onRemoveRotaCliente={removeRotaCliente} onRemoveRota={removeRota} onReorder={reorderClientes} onScheduleMf={scheduleMf} onLaunchCliente={(rotaId, clienteId) => { if (dayClosed) return; setTab('rota'); setOpenTripId(null); setLaunchKey(`${rotaId}:${clienteId}`); }} toast={showToast} />}
         {tab === 'diario' && <MobileDiarioTab entries={entries} date={date} viagens={viagensComProgresso} />}
         {tab === 'caixa' && <MobileCaixaTab entries={entries} expenses={todaysExpenses} expensesTotal={expensesTotal} viagens={viagensComProgresso} date={date} pendingStops={pendingStops.length} onCloseDay={closeDay} onOpenViagens={openViagens} dayClosed={dayClosed} closingDay={closingDay} />}
@@ -3717,7 +3767,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
       {/* No tablet, o painel lateral só aparece quando há parada para lançar; fora disso a tela usa a largura toda. */}
       {(launchStop || (wide && tab === 'rota' && viagemAtiva && pendingStops.length > 0)) && <aside className={`mob-panel ${wide ? 'side' : 'cover'}${launchStop ? '' : ' empty'}`} data-testid="mob-launch-panel">
         {launchStop
-          ? <MobileLaunchPanel key={launchStop.key} stop={launchStop} user={user} date={date} viagemId={viagemAtiva?.id} cargaRestante={cargaRestante} cargaBrands={viagemAtiva?.carga_items?.length ? viagemAtiva.carga_items.map(i => i.brand) : null} othersPending={pendingStops.filter(s => s.key !== launchStop.key).reduce((a, s) => a + clienteLoad(s), 0)} onClose={() => setLaunchKey(null)} onComplete={onEntryComplete} onFailed={() => { setLaunchKey(null); loadViagens(); loadMfPending(); showToast('Marcado como não entregue.'); }} onOpenViagens={() => openViagens(viagemAtiva?.id)} />
+          ? <MobileLaunchPanel key={launchStop.key} stop={launchStop} user={user} date={activeDate} viagemId={viagemAtiva?.id} cargaRestante={cargaRestante} cargaBrands={viagemAtiva?.carga_items?.length ? viagemAtiva.carga_items.map(i => i.brand) : null} othersPending={pendingStops.filter(s => s.key !== launchStop.key).reduce((a, s) => a + clienteLoad(s), 0)} onClose={() => setLaunchKey(null)} onComplete={onEntryComplete} onFailed={() => { setLaunchKey(null); loadViagens(); loadMfPending(); showToast('Marcado como não entregue.'); }} onOpenViagens={() => openViagens(viagemAtiva?.id)} />
           : <div className="mob-panel-empty"><Hand size={32} /><b>Toque numa parada para lançar a entrega.</b><span className="mob-muted">O lançamento abre aqui, sem esconder a rota.</span></div>}
       </aside>}
     </div>
