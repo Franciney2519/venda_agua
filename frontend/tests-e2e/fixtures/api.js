@@ -65,9 +65,9 @@ function dashboardFixture() {
   };
 }
 
-async function mockApi(page, { role = 'driver' } = {}) {
+async function mockApi(page, { role = 'driver', viagens, entries, closedDates = [] } = {}) {
   const user = USERS[role];
-  const state = { viagens: initialViagens(), entries: [], entrySeq: 100 };
+  const state = { viagens: viagens || initialViagens(), entries: entries || [], entrySeq: 100 };
 
   const json = (data, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(data) });
 
@@ -94,13 +94,20 @@ async function mockApi(page, { role = 'driver' } = {}) {
     if (method === 'GET' && path === '/brands') return route.fulfill(json(BRANDS));
     if (method === 'GET' && path === '/settings/deposito') return route.fulfill(json({ cep: '', lat: null, lng: null, label: 'Base Central' }));
     if (method === 'GET' && path === '/expenses') return route.fulfill(json([]));
-    if (method === 'GET' && path === '/daily-closing/status') return route.fulfill(json({ closed: false }));
+    if (method === 'GET' && path === '/daily-closing/status') return route.fulfill(json({ closed: closedDates.includes(url.searchParams.get('date')) }));
     if (method === 'GET' && path === '/mf-pendentes') return route.fulfill(json([]));
     if (method === 'GET' && path === '/finance/summary') return route.fulfill(json({ received_today: 0, expenses_today: 0, balance: 0, comp_pending: 0, comp_received: 0 }));
     if (method === 'GET' && path === '/daily-entries') return route.fulfill(json(state.entries));
 
     // --- viagens / rotas ---
-    if (method === 'GET' && path === '/viagens') return route.fulfill(json({ viagens: state.viagens }));
+    if (method === 'GET' && path === '/viagens') {
+      // Igual ao backend: filtra por data e/ou status quando pedidos.
+      let list = state.viagens;
+      const qDate = url.searchParams.get('date'), qStatus = url.searchParams.get('status');
+      if (qDate) list = list.filter((v) => v.date === qDate);
+      if (qStatus) list = list.filter((v) => v.status === qStatus);
+      return route.fulfill(json({ viagens: list }));
+    }
     if (method === 'POST' && path === '/viagens') {
       const v = { id: `v${Date.now()}`, numero: state.viagens.length + 1, turno: body.turno || 1, date: body.date || todayISO(), status: 'planejada', carga_total: body.carga_total ?? null, carga_items: body.carga_items || [], rotas: [] };
       state.viagens.push(v);
@@ -127,7 +134,19 @@ async function mockApi(page, { role = 'driver' } = {}) {
       if (c) Object.assign(c, body);
       return route.fulfill(json(c || {}));
     }
-    if (method === 'POST' && /^\/viagens\/[^/]+\/rotas$/.test(path)) return route.fulfill(json({ rotas: [] }));
+const addCliente = path.match(/^\/viagens\/([^/]+)\/rotas\/([^/]+)\/clientes$/);
+    if (method === 'POST' && addCliente) {
+      const v = state.viagens.find((x) => x.id === addCliente[1]);
+      const r = v?.rotas?.find((x) => x.id === addCliente[2]);
+      if (r && !r.clientes.some((c) => c.id === body.id)) r.clientes.push({ status: 'pendente', quantity: 1, ...body });
+      return route.fulfill(json(v || {}));
+    }
+    const addRota = path.match(/^\/viagens\/([^/]+)\/rotas$/);
+    if (method === 'POST' && addRota) {
+      const v = state.viagens.find((x) => x.id === addRota[1]);
+      if (v) v.rotas.push({ id: `r${Date.now()}`, numero: v.rotas.length + 1, clientes: body.clientes || [] });
+      return route.fulfill(json(v || { rotas: [] }));
+    }
     if (method === 'POST' && /\/ordem$/.test(path)) return route.fulfill(json({ ok: true }));
     if (method === 'POST' && /\/mf-troca$/.test(path)) return route.fulfill(json({ ok: true }));
 
@@ -142,6 +161,7 @@ async function mockApi(page, { role = 'driver' } = {}) {
         comp_days: body.comp_days, mf_plan: body.mf_plan, mf_date: body.mf_date,
         signature: body.signature || null, signature_name: body.signature_name || null,
         viagem_id: body.viagem_id, rota_id: body.rota_id,
+        billed_quantity: (body.items || []).reduce((s2, it) => s2 + (it.quantity || 0), 0),
         created_at: new Date().toISOString(), warnings: [],
       };
       state.entries.unshift(entry);
@@ -176,4 +196,4 @@ async function loginAs(page, role = 'driver') {
   return user;
 }
 
-module.exports = { mockApi, loginAs, USERS, CUSTOMERS };
+module.exports = { mockApi, loginAs, USERS, CUSTOMERS, todayISO };
