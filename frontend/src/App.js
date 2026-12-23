@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import axios from "axios";
 import { BrowserRouter, Routes, Route, NavLink, Navigate, Link } from "react-router-dom";
-import { LayoutDashboard, Truck, Package, WalletCards, Users, LogOut, Plus, Menu, X, Droplets, ArrowUpRight, AlertTriangle, Clock3, CircleDollarSign, BarChart3, Save, Loader2, FileDown, FileText, ShieldCheck, UserPlus, KeyRound, Trash2, Pencil, Activity, Check, XCircle, CalendarCheck, Wallet, Eye, EyeOff, Minus, Sun, Moon, Camera, Search, Fuel, Utensils, Wrench, Receipt, ChevronRight, RefreshCw, Eraser, Percent, Route as RouteIcon, Ellipsis, ArrowRight, ArrowLeft, ChevronUp, ChevronDown, CircleCheck, CircleX, TriangleAlert, Flag, Lock, QrCode, Banknote, Split, CalendarClock, MessageCircle, MessageSquareText, Hand, Play, GripVertical, BellRing, Volume2 } from "lucide-react";
+import { LayoutDashboard, Truck, Package, WalletCards, Users, LogOut, Plus, Menu, X, Droplets, ArrowUpRight, AlertTriangle, Clock3, CircleDollarSign, BarChart3, Save, Loader2, FileDown, FileText, ShieldCheck, UserPlus, KeyRound, Trash2, Pencil, Activity, Check, XCircle, CalendarCheck, Wallet, Eye, EyeOff, Minus, Sun, Moon, Camera, Search, Fuel, Utensils, Wrench, Receipt, ChevronRight, RefreshCw, Eraser, Percent, Route as RouteIcon, Ellipsis, ArrowRight, ArrowLeft, ChevronUp, ChevronDown, CircleCheck, CircleX, TriangleAlert, Flag, Lock, QrCode, Banknote, Split, CalendarClock, MessageCircle, MessageSquareText, Hand, Play, GripVertical, BellRing, Volume2, Phone, Navigation } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logoImg from "./assets/logo.png";
@@ -100,6 +100,12 @@ function whatsappTextLink(phone, text) {
   const digits = (phone || '').replace(/\D/g, '');
   if (!digits) return null;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+// Telefone do cadastro pode vir com ou sem DDI: 10–11 dígitos ganham o 55.
+function phoneDigitsBR(phone) {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length < 10) return '';
+  return digits.length <= 11 ? `55${digits}` : digits;
 }
 async function shareReceiptViaSystem(entry) {
   const blob = buildReceiptDoc(entry).output('blob');
@@ -2460,7 +2466,9 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   </>
 }
 
-function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, viagens, stops, entries, date, search, setSearch, mfPending, viagensPresas, onContinuarPresa, onFinalizarPresa, retomada, onExitRetomada, dayClosed, onOpenStop, onOpenViagens, onStartTrip, onFinishTrip, offRoute, onPickOffRoute, onReceipt, onEditEntry, onDeleteEntry, onIncludeMf }) {
+function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, viagens, stops, entries, date, search, setSearch, mfPending, viagensPresas, onContinuarPresa, onFinalizarPresa, retomada, onExitRetomada, dayClosed, onOpenStop, onFailStop, onOpenViagens, onStartTrip, onFinishTrip, offRoute, onPickOffRoute, onReceipt, onEditEntry, onDeleteEntry, onIncludeMf }) {
+  const [failAsk, setFailAsk] = useState(false);
+  const [failing, setFailing] = useState(false);
   const [startAsk, setStartAsk] = useState(false);
   const [starting, setStarting] = useState(false);
   const [finishAsk, setFinishAsk] = useState(false);
@@ -2591,7 +2599,8 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
 
       {next && <section className="mob-card mob-next" data-testid="mob-next-stop">
         <div className="mob-card-body">
-          <span className="mob-eyebrow">Próximo cliente · Parada {pad2(next.seq)}</span>
+          <span className="mob-eyebrow">Próxima parada · Parada {pad2(next.seq)}</span>
+          <b className="mob-next-pending" data-testid="mob-next-pending-count">{pending.length} {pending.length === 1 ? 'parada pendente' : 'paradas pendentes'}</b>
           {next.mf_swap_quantity > 0 && <span className="mob-tag swap big"><RefreshCw size={14} />Troca MF · {next.mf_swap_quantity} un</span>}
           <b className="mob-h26">{next.name}</b>
           {next.address && <span className="mob-muted">{next.address}</span>}
@@ -2601,9 +2610,20 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
           <div><span className="mob-eyebrow">Tipo</span><b>{orderType(next)}</b></div>
         </div>
         {next.notes && <div className="mob-next-notes"><MessageSquareText size={18} /><span>{next.notes}</span></div>}
-        {(hasPos(next) || next.address) && <a className="mob-link" data-testid="mob-next-navigate" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(hasPos(next) ? `${next.lat},${next.lng}` : next.address)}`}>Ir até este cliente no Google Maps<ChevronRight size={16} /></a>}
+        <div className="mob-next-actions">
+          {(hasPos(next) || next.address) && <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-navigate" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(hasPos(next) ? `${next.lat},${next.lng}` : next.address)}`}><Navigation size={20} /><span>Como chegar</span></a>}
+          {phoneDigitsBR(next.customer?.phone) ? <>
+            <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-call" href={`tel:+${phoneDigitsBR(next.customer.phone)}`}><Phone size={20} /><span>Ligar</span></a>
+            <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-whatsapp" target="_blank" rel="noreferrer" href={`https://wa.me/${phoneDigitsBR(next.customer.phone)}`}><MessageCircle size={20} /><span>WhatsApp</span></a>
+          </> : <span className="mob-muted mob-next-nophone" data-testid="mob-next-no-phone">Sem telefone cadastrado — cadastre o telefone do cliente para ligar ou chamar no WhatsApp.</span>}
+        </div>
         {!hasPos(next) && !dayClosed && <button type="button" className="mob-link" data-testid="mob-next-locate" onClick={() => onLocate(next)}>Sem local no mapa · informar CEP ou marcar<ChevronRight size={16} /></button>}
-        <MobBtn h={64} icon={ArrowRight} data-testid={`mob-order-launch-${next.id}`} onClick={() => onOpenStop(next)}>Lançar entrega</MobBtn>
+        {failAsk
+          ? <MobileConfirm testid="mob-next-fail-confirm" title={`Não conseguiu entregar para ${next.name}?`} text="A parada fica marcada como não entregue e sai das pendentes. Dá para tentar de novo tocando nela em Finalizadas." confirmLabel={failing ? 'Marcando...' : 'Sim, não entregue'} busy={failing} onCancel={() => setFailAsk(false)} onConfirm={async () => { setFailing(true); try { await onFailStop(next); setFailAsk(false); } finally { setFailing(false); } }} />
+          : <>
+            <MobBtn h={64} icon={ArrowRight} data-testid={`mob-order-launch-${next.id}`} onClick={() => onOpenStop(next)}>Entregar</MobBtn>
+            {!dayClosed && <MobBtn kind="outline" h={56} lead={CircleX} data-testid="mob-next-fail" onClick={() => setFailAsk(true)}>Não consegui entregar</MobBtn>}
+          </>}
       </section>}
 
       {viagemAtiva && <section className="mob-card plain" data-testid="mob-route-map-card">
@@ -3704,6 +3724,13 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     if (!viagemAtiva) return showToast('Inicie a rota antes de lançar.');
     setLaunchKey(stop.key);
   }
+  // "Não consegui entregar" direto do cartão da próxima parada: mesmo
+  // registro do painel de lançamento, sem precisar abrir o lançamento.
+  const failStop = guard(async stop => {
+    await updateRotaCliente(viagemAtiva.id, stop.rota_id, stop.id, { name: stop.name, status: 'nao_entregue' });
+    loadMfPending();
+    showToast(`Marcado como não entregue: ${stop.name}.`);
+  }, 'Não foi possível marcar como não entregue.');
   const pickOffRoute = guard(async c => {
     if (activeDayClosed) return showToast('O dia está fechado. Peça ao administrador para reabrir.');
     const cliente = { id: c.id, name: c.name, brand: brandListOf(c)[0]?.brand, sale_type: 'exchange' };
@@ -3757,7 +3784,7 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
     <MobileHeader user={user} title={MOBILE_TITLES[tab]} theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} onLogout={onLogout} />
     <div className="mob-body">
       <main ref={mainRef} className="mob-main"><div className="mob-col">
-        {tab === 'rota' && <MobileRotaTab deposito={deposito} customers={customers} onLocate={s => s.customer ? setLocating(s) : showToast('Cliente fora do cadastro: peça ao admin para cadastrar o endereço.')} onReorder={guard(async keys => { await reorderClientes(viagemAtiva.id, keys); showToast('Sequência de entrega atualizada.'); }, 'Não foi possível salvar a ordem de entrega.')} viagemAtiva={viagemAtiva} viagens={viagensComProgresso} stops={stops} entries={entries} date={activeDate} search={search} setSearch={setSearch} mfPending={viagemRetomada ? [] : mfPending} viagensPresas={viagensPresas.filter(v => v.id !== retomadaId)} onContinuarPresa={continuarViagemAnterior} onFinalizarPresa={finishTrip} retomada={!!viagemRetomada} onExitRetomada={sairDaRetomada} dayClosed={activeDayClosed} onOpenStop={openStop} onOpenViagens={openViagens} onStartTrip={startTrip} onFinishTrip={finishTrip} offRoute={offRoute} onPickOffRoute={pickOffRoute} onReceipt={setReceiptEntry} onEditEntry={setEditingEntry} onDeleteEntry={deleteEntry} onIncludeMf={includeMf} />}
+        {tab === 'rota' && <MobileRotaTab deposito={deposito} customers={customers} onLocate={s => s.customer ? setLocating(s) : showToast('Cliente fora do cadastro: peça ao admin para cadastrar o endereço.')} onReorder={guard(async keys => { await reorderClientes(viagemAtiva.id, keys); showToast('Sequência de entrega atualizada.'); }, 'Não foi possível salvar a ordem de entrega.')} viagemAtiva={viagemAtiva} viagens={viagensComProgresso} stops={stops} entries={entries} date={activeDate} search={search} setSearch={setSearch} mfPending={viagemRetomada ? [] : mfPending} viagensPresas={viagensPresas.filter(v => v.id !== retomadaId)} onContinuarPresa={continuarViagemAnterior} onFinalizarPresa={finishTrip} retomada={!!viagemRetomada} onExitRetomada={sairDaRetomada} dayClosed={activeDayClosed} onOpenStop={openStop} onFailStop={failStop} onOpenViagens={openViagens} onStartTrip={startTrip} onFinishTrip={finishTrip} offRoute={offRoute} onPickOffRoute={pickOffRoute} onReceipt={setReceiptEntry} onEditEntry={setEditingEntry} onDeleteEntry={deleteEntry} onIncludeMf={includeMf} />}
         {tab === 'viagens' && <MobileViagensScreen viagens={viagensComProgresso} customers={customers} entries={entries} mfPending={mfPending} dayClosed={dayClosed} viagemAtiva={viagemAtiva} openTripId={openTripId} setOpenTripId={setOpenTripId} onBack={() => setTab('rota')} onCreate={createViagem} onIniciar={iniciarViagem} onFinalizar={finalizarViagem} onDelete={deleteViagem} onAddRota={addRota} onAddRotaCliente={addRotaCliente} onUpdateRotaCliente={updateRotaCliente} onRemoveRotaCliente={removeRotaCliente} onRemoveRota={removeRota} onReorder={reorderClientes} onScheduleMf={scheduleMf} onLaunchCliente={(rotaId, clienteId) => { if (dayClosed) return; setTab('rota'); setOpenTripId(null); setLaunchKey(`${rotaId}:${clienteId}`); }} toast={showToast} />}
         {tab === 'diario' && <MobileDiarioTab entries={entries} date={date} viagens={viagensComProgresso} />}
         {tab === 'caixa' && <MobileCaixaTab entries={entries} expenses={todaysExpenses} expensesTotal={expensesTotal} viagens={viagensComProgresso} date={date} pendingStops={pendingStops.length} onCloseDay={closeDay} onOpenViagens={openViagens} dayClosed={dayClosed} closingDay={closingDay} />}
