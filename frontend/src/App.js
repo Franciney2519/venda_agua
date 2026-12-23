@@ -2466,7 +2466,10 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
   const [finishAsk, setFinishAsk] = useState(false);
   const [openDone, setOpenDone] = useState(null);
   const [deleteAsk, setDeleteAsk] = useState(null);
+  const [searchFocused, setSearchFocused] = useState(false);
   const q = search.trim().toLowerCase();
+  // Sugestões de adicionar: ao focar no campo (mesmo vazio) ou digitando.
+  const showAddClients = !!viagemAtiva && !dayClosed && searchFocused;
   const match = s => !q || s.name.toLowerCase().includes(q) || (s.address || '').toLowerCase().includes(q) || (s.customer?.code || '').toLowerCase().includes(q);
   const pending = stops.filter(s => s.status === 'pending');
   const finished = stops.filter(s => s.status !== 'pending');
@@ -2613,10 +2616,28 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
       </section>}
     </>}
 
-    {viagemAtiva && <label className="mob-search"><Search size={20} /><input aria-label="Buscar cliente ou endereço" placeholder={stops.length ? 'Buscar cliente ou endereço' : 'Buscar cliente para vender'} value={search} data-testid="mob-search-input" onChange={e => setSearch(e.target.value)} /></label>}
+    {viagemAtiva && <div className="mob-search-wrap" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setSearchFocused(false); }}>
+      <label className="mob-search"><Search size={20} /><input aria-label="Buscar cliente para adicionar à rota" placeholder="Buscar cliente para adicionar à rota" value={search} data-testid="mob-search-input"
+        onFocus={() => setSearchFocused(true)}
+        onChange={e => setSearch(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Escape') { setSearch(''); setSearchFocused(false); e.currentTarget.blur(); } }} />
+        {search && <button type="button" className="mob-search-clear" aria-label="Limpar busca" data-testid="mob-search-clear" onClick={() => setSearch('')}><X size={18} /></button>}
+      </label>
+      {showAddClients && <section className="mob-list mob-add-clients" data-testid="mob-off-route">
+        <div className="mob-sec-head"><b>Adicionar à rota · toque para lançar</b><b>{offRoute.length}</b></div>
+        <div className="mob-add-scroll">
+          {offRoute.slice(0, 10).map(c => <button type="button" className="mob-row sm" key={c.id} data-testid={`mob-picker-row-${c.id}`} onClick={() => { setSearchFocused(false); onPickOffRoute(c); }}>
+            <span className="mob-row-main"><b>{c.name}</b><small>{brandListOf(c).map(b => b.brand).join(', ') || 'sem marca cadastrada'}{c.address ? ` · ${c.address}` : ''}</small></span>
+            <Plus size={20} />
+          </button>)}
+          {offRoute.length === 0 && <p className="mob-muted pad">{q ? 'Nenhum cliente fora da rota com esse nome. Quem já está na rota aparece abaixo.' : 'Todos os clientes cadastrados já estão nesta rota.'}</p>}
+          {offRoute.length > 10 && <p className="mob-muted pad">Mostrando 10 de {offRoute.length}. Digite o nome para filtrar.</p>}
+        </div>
+      </section>}
+    </div>}
 
     {stops.length > 0 && <section className="mob-list" data-testid="mob-pending-orders">
-      <div className="mob-sec-head"><b>Pendentes</b><b>{pending.length}</b></div>
+      <div className="mob-sec-head"><b>{q ? 'Na rota · pendentes' : 'Pendentes'}</b><b>{pending.length}</b></div>
       {pendingRows.map(s => <button type="button" className="mob-row" key={s.key} data-testid={`mob-customer-row-${s.id}`} onClick={() => onOpenStop(s)}>
         <span className="mob-num">{pad2(s.seq)}</span>
         <span className="mob-row-main"><b>{s.name}</b><small>Parada {pad2(s.seq)} · {orderSub(s)}</small></span>
@@ -2625,14 +2646,6 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
         <ChevronRight size={22} />
       </button>)}
       {pendingRows.length === 0 && <p className="mob-muted pad">{pending.length === 0 ? 'Nenhuma parada pendente.' : q ? 'Nenhuma parada pendente com esse nome.' : 'A próxima parada está no cartão acima.'}</p>}
-    </section>}
-
-    {q && offRoute.length > 0 && <section className="mob-list" data-testid="mob-off-route">
-      <div className="mob-sec-head"><b>Fora da rota · toque para vender</b><b>{offRoute.length}</b></div>
-      {offRoute.slice(0, 8).map(c => <button type="button" className="mob-row sm" key={c.id} data-testid={`mob-picker-row-${c.id}`} onClick={() => onPickOffRoute(c)}>
-        <span className="mob-row-main"><b>{c.name}</b><small>{brandListOf(c).map(b => b.brand).join(', ') || 'sem marca cadastrada'}{c.address ? ` · ${c.address}` : ''}</small></span>
-        <Plus size={20} />
-      </button>)}
     </section>}
 
     {doneRows.length > 0 && <section className="mob-list" data-testid="mob-finished">
@@ -3632,7 +3645,12 @@ function DriverMobileApp({ user, customers, onLogout, onSwitchRole, onCustomerUp
   const launchStop = launchKey ? stops.find(s => s.key === launchKey && s.status !== 'done') : null;
   const q = search.trim().toLowerCase();
   const inTripIds = new Set(stops.map(s => s.id));
-  const offRoute = viagemAtiva && q ? customers.filter(c => !inTripIds.has(c.id) && (c.name.toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q))) : [];
+  // Clientes cadastrados fora da rota ativa: aparecem ao focar na busca (mesmo
+  // vazia) para adicionar com um toque; digitando, filtra por nome/código/endereço.
+  const offRoute = viagemAtiva ? customers
+    .filter(c => !inTripIds.has(c.id) && !stops.some(s => sameName(s.name, c.name)))
+    .filter(c => !q || c.name.toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) : [];
 
   async function createViagem(payload) {
     const { data } = await api.post('/viagens', payload, auth());

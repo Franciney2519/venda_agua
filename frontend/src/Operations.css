@@ -223,6 +223,9 @@
 .mob-next-notes svg{flex:none;margin-top:2px}
 .mob-search{display:flex;align-items:center;gap:10px;height:56px;padding:0 14px;border:1px solid var(--line);background:var(--neutral-100);color:var(--neutral-700)}
 .mob-search input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:calc(16px * var(--s))}
+.mob-search-wrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mob-search-clear{flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;background:none;color:inherit;cursor:pointer}
+.mob-add-scroll{max-height:340px;overflow-y:auto;overscroll-behavior:contain}
 .mob-list{display:flex;flex-direction:column}
 .mob-sec-head{display:flex;justify-content:space-between;gap:12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .mob-sec-head b{font-size:calc(12px * var(--s));font-weight:600;letter-spacing:.08em;text-transform:uppercase}

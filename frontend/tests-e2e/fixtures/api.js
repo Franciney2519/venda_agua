@@ -14,10 +14,11 @@
 //   - 'driver': João Entregador — abre o app mobile do entregador.
 //   - 'admin': Diane Admin — abre o painel administrativo.
 
-const todayISO = () => {
-  const d = new Date();
-  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+// O app usa a data de Manaus (America/Boa_Vista); o mock precisa da mesma,
+// senão perto da meia-noite a rota "de hoje" cai em outro dia e some da tela.
+const todayISO = (offsetDays = 0) => {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boa_Vista', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 };
 
 const USERS = {
