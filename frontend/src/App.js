@@ -2611,7 +2611,9 @@ function MobileRotaTab({ deposito, customers, onLocate, onReorder, viagemAtiva, 
         </div>
         {next.notes && <div className="mob-next-notes"><MessageSquareText size={18} /><span>{next.notes}</span></div>}
         <div className="mob-next-actions">
-          {(hasPos(next) || next.address) && <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-navigate" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(hasPos(next) ? `${next.lat},${next.lng}` : next.address)}`}><Navigation size={20} /><span>Como chegar</span></a>}
+          {(hasPos(next) || next.address)
+            ? <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-navigate" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(hasPos(next) ? `${next.lat},${next.lng}` : next.address)}`}><Navigation size={20} /><span>Como chegar</span></a>
+            : <span className="mob-muted mob-next-nophone" data-testid="mob-next-no-address">Sem endereço cadastrado — cadastre o endereço do cliente para usar o Como chegar.</span>}
           {phoneDigitsBR(next.customer?.phone) ? <>
             <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-call" href={`tel:+${phoneDigitsBR(next.customer.phone)}`}><Phone size={20} /><span>Ligar</span></a>
             <a className="mob-btn mob-btn-outline mob-next-action" data-testid="mob-next-whatsapp" target="_blank" rel="noreferrer" href={`https://wa.me/${phoneDigitsBR(next.customer.phone)}`}><MessageCircle size={20} /><span>WhatsApp</span></a>

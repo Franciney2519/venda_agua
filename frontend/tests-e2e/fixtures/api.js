@@ -65,7 +65,7 @@ function dashboardFixture() {
   };
 }
 
-async function mockApi(page, { role = 'driver', viagens, entries, closedDates = [] } = {}) {
+async function mockApi(page, { role = 'driver', viagens, entries, customers, closedDates = [] } = {}) {
   const user = USERS[role];
   const state = { viagens: viagens || initialViagens(), entries: entries || [], entrySeq: 100 };
 
@@ -89,7 +89,7 @@ async function mockApi(page, { role = 'driver', viagens, entries, closedDates = 
 
     // --- leituras gerais ---
     if (method === 'GET' && path === '/dashboard') return route.fulfill(json(dashboardFixture()));
-    if (method === 'GET' && path === '/customers') return route.fulfill(json(CUSTOMERS));
+    if (method === 'GET' && path === '/customers') return route.fulfill(json(customers || CUSTOMERS));
     if (method === 'GET' && path === '/notifications') return route.fulfill(json({ pending_users: 0, pending_expenses: 0, total: 0 }));
     if (method === 'GET' && path === '/brands') return route.fulfill(json(BRANDS));
     if (method === 'GET' && path === '/settings/deposito') return route.fulfill(json({ cep: '', lat: null, lng: null, label: 'Base Central' }));

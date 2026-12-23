@@ -55,6 +55,7 @@ test.describe('cartão da próxima parada', () => {
     await expect(page.getByTestId('mob-next-call')).toHaveAttribute('href', 'tel:+5592999990001');
     await expect(page.getByTestId('mob-next-whatsapp')).toHaveAttribute('href', 'https://wa.me/5592999990001');
     await expect(page.getByTestId('mob-next-no-phone')).toHaveCount(0);
+    await expect(page.getByTestId('mob-next-no-address')).toHaveCount(0);
     await expectNoHorizontalOverflow(page, 'celular 360px');
 
     // Entregar abre o lançamento existente da parada.
@@ -92,6 +93,23 @@ test.describe('cartão da próxima parada', () => {
     await expect(page.getByTestId('mob-next-no-phone')).toContainText('Sem telefone cadastrado');
     // Entregar continua disponível.
     await expect(page.getByTestId('mob-order-launch-c3')).toBeVisible();
+  });
+
+  test('cliente sem endereço: sem Como chegar, com aviso', async ({ page }) => {
+    const semEndereco = [{ id: 'c4', name: 'Cliente Sem Endereço', code: '0050', address: '', phone: '5592999990004', payment_type: 'normal', cep: '', lat: null, lng: null, brands: [{ brand: 'Minalar', price: 5.5 }] }];
+    const clientes = [{ id: 'c4', name: 'Cliente Sem Endereço', brand: 'Minalar', sale_type: 'exchange', quantity: 1, status: 'pendente', notes: '' }];
+    await mockApi(page, { role: 'driver', viagens: viagensFixture(clientes), customers: semEndereco });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await loginAs(page, 'driver');
+
+    const card = page.getByTestId('mob-next-stop');
+    await expect(card).toContainText('Cliente Sem Endereço');
+    await expect(page.getByTestId('mob-next-navigate')).toHaveCount(0);
+    await expect(page.getByTestId('mob-next-no-address')).toContainText('Sem endereço cadastrado — cadastre o endereço do cliente para usar o Como chegar.');
+    // Ligar/WhatsApp e Entregar continuam disponíveis.
+    await expect(page.getByTestId('mob-next-call')).toBeVisible();
+    await expect(page.getByTestId('mob-order-launch-c4')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'celular 360px sem endereço');
   });
 
   test('sem paradas pendentes não mostra o cartão', async ({ page }) => {
