@@ -18,6 +18,10 @@ navegador, contra uma API mockada — sem tocar em dados reais. Cobrem:
    seguinte os lançamentos de uma rota que ficou em execução (lançamento na
    data da rota), concluir com aviso de quem ficou sem lançamento, dia
    anterior fechado e layout nos três tamanhos.
+5. **Busca de cliente da rota** (`tests/busca-cliente.spec.js`): focar no
+   campo "Buscar cliente para adicionar à rota" (mesmo vazio) lista os
+   clientes fora da rota, tocar adiciona e abre o lançamento, digitar filtra,
+   ESC/toque fora fecham, layout nos três tamanhos.
 
 ```bash
 cd frontend
