@@ -892,6 +892,12 @@ async def add_daily_entry(data: ResourceInput, user=Depends(current_user)):
     doc["date"] = doc.get("date") or today_local()
     await ensure_day_open(doc["date"], doc["driver"], user)
     items = doc.get("items")
+    # MF lançado = troca já feita no cliente: sem plano informado, assume troca na hora.
+    _mf_pre = sum(float(it.get("mf_quantity") or 0) for it in items) if items else float(doc.get("mf_quantity") or 0)
+    if _mf_pre > 0:
+        if not doc.get("mf_plan"): doc["mf_plan"] = "swap"
+    else:
+        doc.pop("mf_plan", None); doc.pop("mf_date", None)
     # Grava o custo do fornecedor vigente NA HORA DA VENDA em cada item — se o fornecedor
     # reajustar o preço depois, vendas antigas continuam com a margem correta (histórica),
     # em vez de serem recalculadas com o custo novo.
@@ -973,6 +979,11 @@ async def update_daily_entry(item_id: str, data: ResourceInput, user=Depends(cur
         # e ajusta o estoque pela diferença (desfaz o efeito antigo, aplica o novo).
         merged = {**target, **values}
         items = merged.get("items")
+        _mf_pre = sum(float(it.get("mf_quantity") or 0) for it in items) if items else float(merged.get("mf_quantity") or 0)
+        if _mf_pre > 0:
+            if not merged.get("mf_plan"): merged["mf_plan"] = "swap"
+        else:
+            merged["mf_plan"] = None; merged["mf_date"] = None; merged["mf_due_date"] = None
         # Preserva o custo travado na venda original (histórico); só busca um custo novo
         # se a linha não existia antes (ex: marca adicionada nesta revisão).
         target_cost_by_brand = {}
@@ -1321,7 +1332,7 @@ async def _check_swap_has_spare(viagem_id, customer, this_use, exclude_entry_id=
                    if c.get("name") not in entregues and c.get("name") != customer and c.get("status") != "nao_entregue")
     usado = await _delivered_quantity(viagem_id, exclude_entry_id)
     if usado + float(this_use) + pendente > float(carga_total):
-        raise HTTPException(400, "A carga desta rota está certa para as entregas e não tem sobra para trocar o galão com microfuro agora. Escolha \"Entregar outro dia\": a troca fica para o próximo dia útil e entra como lembrete para incluir na próxima rota.")
+        raise HTTPException(400, "A carga desta rota não tem sobra para trocar o galão com microfuro agora. Inclua um galão a mais na carga da rota (ou peça ao admin para aumentar a carga) e lance de novo — a troca do MF é feita na hora, no cliente.")
 
 async def _check_delivered_carga_limit(viagem_id, added_quantity, exclude_entry_id=None, brands=None):
     viagem = await db.viagens.find_one({"id": viagem_id}, {"_id": 0})

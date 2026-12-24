@@ -1,4 +1,4 @@
-"""MF swap on the truck needs spare bottles; otherwise it is rescheduled to the next business day with a reminder."""
+"""MF lançado é troca na hora: sem plano informado assume swap; sem sobra na carga, bloqueia pedindo galão a mais. Plano legado reagendado continua gerando lembrete."""
 from datetime import date, timedelta
 
 import server
@@ -23,7 +23,7 @@ def test_swap_blocked_when_route_uses_whole_load_and_reschedule_reminds(c):
     # customer A wanted 5: 4 good + 1 leaking. Swap uses 4 + 1 replacement + 1 defective = 6; B still needs 5 -> 11 > 10.
     body = {"customer": custs[0]["name"], "viagem_id": v["id"], "rota_id": rota["id"], "items": [{"brand": "Agua MF1", "quantity": 4, "mf_quantity": 1, "price": 5, "sale_type": "exchange"}], "mf_plan": "swap", "cash_value": 25}
     r = c.post("/api/daily-entries", json=body, headers=D)
-    assert r.status_code == 400 and "não tem sobra" in r.json()["detail"]
+    assert r.status_code == 400 and "não tem sobra" in r.json()["detail"] and "galão a mais na carga" in r.json()["detail"] and "Entregar outro dia" not in r.json()["detail"]
 
     body.update(mf_plan="reschedule", cash_value=20)
     r = c.post("/api/daily-entries", json=body, headers=D)
@@ -44,8 +44,9 @@ def test_swap_allowed_with_spare_and_stock_accounting(c):
     A = _login(c, "admin@t.com", "admin123"); D = _login(c, "carlos@t.com", "driver123")
     prod, custs, v, rota = _setup(c, A, D, "Agua MF2", 100, 14, [5, 5])
     qty = lambda: next(p for p in c.get("/api/products", headers=A).json() if p["id"] == prod["id"])
-    e = c.post("/api/daily-entries", json={"customer": custs[0]["name"], "viagem_id": v["id"], "rota_id": rota["id"], "items": [{"brand": "Agua MF2", "quantity": 4, "mf_quantity": 1, "price": 5, "sale_type": "exchange"}], "mf_plan": "swap", "cash_value": 25}, headers=D)
-    assert e.status_code == 200, e.text  # 4+2 used, B needs 5 -> 11 <= 14
+    e = c.post("/api/daily-entries", json={"customer": custs[0]["name"], "viagem_id": v["id"], "rota_id": rota["id"], "items": [{"brand": "Agua MF2", "quantity": 4, "mf_quantity": 1, "price": 5, "sale_type": "exchange"}], "cash_value": 25}, headers=D)
+    assert e.status_code == 200, e.text  # sem mf_plan: assume troca na hora; 4+2 used, B needs 5 -> 11 <= 14
+    assert e.json()["mf_plan"] == "swap"
     assert qty()["defective_quantity"] == 1
     c.post("/api/daily-entries", json={"customer": custs[1]["name"], "viagem_id": v["id"], "rota_id": rota["id"], "items": [{"brand": "Agua MF2", "quantity": 5, "price": 5, "sale_type": "exchange"}], "cash_value": 25}, headers=D)
     fin = c.post(f"/api/viagens/{v['id']}/finalizar", headers=D).json()
