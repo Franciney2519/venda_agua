@@ -153,7 +153,7 @@ const addCliente = path.match(/^\/viagens\/([^/]+)\/rotas\/([^/]+)\/clientes$/);
 
     // --- lançamento de entrega ---
     if (method === 'POST' && path === '/daily-entries') {
-      const total = (body.items || []).reduce((s, it) => s + (it.quantity || 0) * (it.price || 0), 0);
+      const total = (body.items || []).reduce((s, it) => s + ((it.quantity || 0) + (body.mf_plan === 'swap' ? (it.mf_quantity || 0) : 0)) * (it.price || 0), 0);
       const entry = {
         id: `e${Date.now()}`, entry_number: ++state.entrySeq,
         customer: body.customer, driver: body.driver, date: body.date,

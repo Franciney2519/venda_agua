@@ -2253,7 +2253,6 @@ function buildLaunchLines(customer, stop) {
 
 const LAUNCH_STEPS = ['Quantidade', 'Pagamento', 'Assinatura'];
 const PAY_MODES = [['pix', 'Pix', QrCode], ['dinheiro', 'Dinheiro', Banknote], ['misto', 'Pix + dinheiro', Split], ['prazo', 'A prazo', Clock3]];
-const MF_PLANS = [['reschedule', 'Entregar no próximo dia útil', CalendarClock], ['swap', 'Trocar agora no caminhão', RefreshCw], ['refused', 'Cliente não quis', CircleX]];
 
 function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBrands, othersPending, onClose, onComplete, onFailed, onOpenViagens }) {
   const customer = stop.customer || { id: stop.id, name: stop.name, brands: [] };
@@ -2262,7 +2261,6 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
 
   const [step, setStep] = useState(1);
   const [lines, setLines] = useState(() => draft?.lines || buildLaunchLines(customer, stop));
-  const [mfPlan, setMfPlan] = useState(draft?.mfPlan ?? null);
   const [payMode, setPayMode] = useState(draft?.payMode ?? (customer.payment_type === 'prazo' ? 'prazo' : null));
   // As opções 15/30 dias ficam abaixo da dobra em celular pequeno: rola até elas para o entregador ver qual está marcada.
   const prazoRef = useRef(null);
@@ -2296,13 +2294,13 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [step]);
 
   useEffect(() => {
-    try { localStorage.setItem(draftKey, JSON.stringify({ v: 2, lines, mfPlan, payMode, pixStr, cashStr, splitLead, compDays, signerName })); } catch { /* ignore quota errors */ }
-  }, [draftKey, lines, mfPlan, payMode, pixStr, cashStr, splitLead, compDays, signerName]);
+    try { localStorage.setItem(draftKey, JSON.stringify({ v: 2, lines, payMode, pixStr, cashStr, splitLead, compDays, signerName })); } catch { /* ignore quota errors */ }
+  }, [draftKey, lines, payMode, pixStr, cashStr, splitLead, compDays, signerName]);
   function clearDraft() { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
 
-  const fullPrice = l => l.priceFull != null ? l.priceFull : parseMoney(l.priceFullManual);
+  const fullPrice = l => (l.priceFullManual != null && l.priceFullManual !== '') ? parseMoney(l.priceFullManual) : (l.priceFull || 0);
   // MF trocado na hora entrega um galão bom no lugar do defeituoso — o cliente paga por ele normalmente.
-  const lineTotal = l => l.qtyExchange * l.priceExchange + l.qtyFull * fullPrice(l) + (mfPlan === 'swap' ? l.mf * l.priceExchange : 0);
+  const lineTotal = l => l.qtyExchange * l.priceExchange + l.qtyFull * fullPrice(l) + l.mf * l.priceExchange;
   const total = round2(lines.reduce((s, l) => s + lineTotal(l), 0));
   const qty = lines.reduce((s, l) => s + l.qtyExchange + l.qtyFull, 0);
   const totalMf = lines.reduce((s, l) => s + l.mf, 0);
@@ -2311,15 +2309,14 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
   const cash = payMode === 'dinheiro' ? total : payMode === 'misto' ? round2(total - pix) : 0;
   const comp = payMode === 'prazo' ? total : 0;
   // A troca na hora gasta 2 unidades da carga por MF (a boa que fica e a com defeito que volta no caminhão) e a carga ainda precisa cobrir o resto da rota.
-  const swapDisabled = cargaRestante != null && (qty + 2 * totalMf + (othersPending || 0)) > cargaRestante;
-  useEffect(() => { if (swapDisabled) setMfPlan(prev => prev === 'swap' ? null : prev); }, [swapDisabled]);
-  useEffect(() => { if (totalMf === 0) setMfPlan(null); }, [totalMf]);
+  // MF lançado = troca já feita no cliente: precisa de sobra na carga além das outras paradas.
+  const mfNoSpare = totalMf > 0 && cargaRestante != null && (qty + 2 * totalMf + (othersPending || 0)) > cargaRestante;
 
   const mod = (i, fn) => setLines(prev => prev.map((l, j) => j === i ? fn(l) : l));
   const typed = raw => { const s = String(raw).trim(); return s.startsWith('-') ? 0 : Math.max(0, parseInt(onlyDigits(s.split(/[.,]/)[0], 3), 10) || 0); };
   const missingPrice = lines.some(l => ((l.qtyExchange > 0 || l.mf > 0) && l.askPrice && l.priceExchange <= 0) || (l.qtyFull > 0 && fullPrice(l) <= 0));
   // Mesmo critério do servidor: a troca de MF na hora gasta 2 un da carga por galão.
-  const cargaUse = qty + (mfPlan === 'swap' ? 2 * totalMf : 0);
+  const cargaUse = qty + 2 * totalMf;
   const overCarga = cargaRestante != null && cargaUse > cargaRestante;
   const tightCarga = !overCarga && cargaRestante != null && othersPending > 0 && cargaUse + othersPending > cargaRestante;
   const foraDaCarga = cargaBrands ? [...new Set(lines.filter(l => l.qtyExchange + l.qtyFull + (l.mf || 0) > 0 && !cargaBrands.some(b => sameName(b, l.brand))).map(l => l.brand))] : [];
@@ -2330,9 +2327,9 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
 
   const qtyLabel = `${galoes(qty)}${totalMf ? ` · ${totalMf} MF` : ''}`;
   const payShort = total <= 0 ? 'Nada a receber' : { pix: 'Pix', dinheiro: 'Dinheiro', misto: `Pix ${money(pix)} + Dinheiro ${money(cash)}`, prazo: `A prazo · ${compDays} dias` }[payMode] || '';
-  const canNext = step === 1 ? ((qty > 0 || totalMf > 0) && (totalMf === 0 || !!mfPlan) && !missingPrice && !overCarga) : step === 2 ? (nothingToPay || (!!payMode && !splitOver)) : (signed && !saving);
+  const canNext = step === 1 ? ((qty > 0 || totalMf > 0) && !mfNoSpare && !missingPrice && !overCarga) : step === 2 ? (nothingToPay || (!!payMode && !splitOver)) : (signed && !saving);
   const primaryLabel = step === 1
-    ? (qty + totalMf === 0 ? 'Informe a quantidade' : totalMf > 0 && !mfPlan ? 'Decida sobre o MF' : missingPrice ? 'Informe o preço' : overCarga ? 'Acima da carga' : 'Continuar')
+    ? (qty + totalMf === 0 ? 'Informe a quantidade' : mfNoSpare ? 'Sem sobra na carga' : missingPrice ? 'Informe o preço' : overCarga ? 'Acima da carga' : 'Continuar')
     : step === 2 ? (nothingToPay ? 'Continuar' : !payMode ? 'Escolha o pagamento' : splitOver ? 'Valor acima do total' : 'Continuar')
       : (saving ? 'Enviando...' : signed ? 'Concluir entrega' : 'Aguardando assinatura');
 
@@ -2347,7 +2344,7 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
     const payload = {
       customer: stop.name, driver: user.name, date, items,
       pix_value: round2(pix), cash_value: round2(cash), comp_value: round2(comp), comp_days: comp > 0 ? compDays : undefined,
-      mf_plan: totalMf > 0 ? mfPlan : undefined, mf_date: totalMf > 0 && mfPlan === 'reschedule' ? 'Próximo dia útil' : undefined,
+      mf_plan: totalMf > 0 ? 'swap' : undefined,
       signature: canvasRef.current?.toDataURL('image/png'), signature_name: signerName.trim() || undefined,
       viagem_id: viagemId || undefined, rota_id: stop.rota_id || undefined,
     };
@@ -2393,11 +2390,11 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
             <span><b>Somente água</b><small>{money(l.priceExchange)} / galão</small></span>
             <MobileStepper label="somente água" testid={`mob-qty-exchange-${i}`} value={l.qtyExchange} onType={v => mod(i, x => ({ ...x, qtyExchange: typed(v) }))} onDec={() => mod(i, x => ({ ...x, qtyExchange: Math.max(0, x.qtyExchange - 1) }))} onInc={() => mod(i, x => ({ ...x, qtyExchange: x.qtyExchange + 1 }))} onInc5={() => mod(i, x => ({ ...x, qtyExchange: x.qtyExchange + 5 }))} />
           </div>
-          {(l.priceFull != null || l.qtyFull > 0 || l.added) && <div className="mob-qrow">
-            <span><b>Completo</b><small>{l.priceFull != null ? `${money(l.priceFull)} · vasilhame + água` : 'vasilhame + água · sem preço no cadastro'}</small></span>
+          <div className="mob-qrow">
+            <span><b>Completo</b><small>vasilhame + água · valor negociado na hora</small></span>
             <MobileStepper label="completo" testid={`mob-qty-full-${i}`} value={l.qtyFull} onType={v => mod(i, x => ({ ...x, qtyFull: typed(v) }))} onDec={() => mod(i, x => ({ ...x, qtyFull: Math.max(0, x.qtyFull - 1) }))} onInc={() => mod(i, x => ({ ...x, qtyFull: x.qtyFull + 1 }))} onInc5={() => mod(i, x => ({ ...x, qtyFull: x.qtyFull + 5 }))} />
-          </div>}
-          {l.qtyFull > 0 && l.priceFull == null && <label className="mob-field"><b className="mob-label">Preço da venda completa</b><input className="mob-input" inputMode="decimal" placeholder="0,00" value={l.priceFullManual || ''} data-testid={`mob-sale-full-price-${i}`} onChange={e => mod(i, x => ({ ...x, priceFullManual: e.target.value }))} onFocus={e => e.target.select()} /></label>}
+          </div>
+          <label className="mob-field"><b className="mob-label">Valor do completo (R$ por galão)</b><input className="mob-input" inputMode="decimal" placeholder="0,00" value={l.priceFullManual ?? moneyInput(l.priceFull || 0)} data-testid={`mob-sale-full-price-${i}`} onChange={e => mod(i, x => ({ ...x, priceFullManual: e.target.value }))} onFocus={e => e.target.select()} /></label>
           <div className="mob-qrow mf">
             <span><b>Microfuro (MF)</b><small>Galão com defeito</small></span>
             <MobileStepper small label="MF" testid={`mob-mf-${i}`} value={l.mf} onDec={() => mod(i, x => x.mf > 0 ? { ...x, qtyExchange: x.qtyExchange + 1, mf: x.mf - 1 } : x)} onInc={() => mod(i, x => x.qtyExchange > 0 ? { ...x, qtyExchange: x.qtyExchange - 1, mf: x.mf + 1 } : x)} />
@@ -2410,14 +2407,10 @@ function MobileLaunchPanel({ stop, user, date, viagemId, cargaRestante, cargaBra
           </select>
           <button type="button" className="mob-sq ink" aria-label="Adicionar produto" disabled={!addBrand} data-testid="mob-add-line-ok" onClick={addLine}><Plus size={20} /></button>
         </div>}
-        {totalMf > 0 && <section className="mob-mf-ask" data-testid="mob-mf-decision">
-          <b>{totalMf} galão{totalMf > 1 ? 'ões' : ''} com microfuro · o que foi decidido?</b>
-          {MF_PLANS.map(([k, label, Icon]) => <button type="button" key={k} className={`mob-pick${mfPlan === k ? ' on' : ''}`} disabled={k === 'swap' && swapDisabled} data-testid={`mob-mf-${k}`} onClick={() => setMfPlan(k)}><Icon size={20} /><span>{label}</span></button>)}
-          {swapDisabled && <span className="mob-muted" data-testid="mob-mf-no-spare">A carga desta rota está certa para as entregas e não tem sobra para trocar agora. A troca fica para o próximo dia útil ({shortDate(nextBusinessDay())}).</span>}
-          {mfPlan === 'reschedule' && <span className="mob-muted" data-testid="mob-mf-reschedule-info">Fica como troca de MF pendente para incluir numa rota a partir de {shortDate(nextBusinessDay())}.</span>}
-        </section>}
+        {totalMf > 0 && !mfNoSpare && <span className="mob-muted" data-testid="mob-mf-swap-note">{totalMf} galão{totalMf > 1 ? 'ões' : ''} com microfuro · troca feita agora no cliente.</span>}
+        {mfNoSpare && <div className="mob-error" data-testid="mob-mf-no-spare">A carga desta rota não tem sobra para trocar o galão com microfuro agora. Inclua um galão a mais na carga da rota (ou peça ao admin para aumentar a carga) e lance de novo — a troca do MF é feita na hora, no cliente.</div>}
         {tightCarga && <span className="mob-muted" data-testid="mob-tight-carga">Atenção: depois deste lançamento sobram {galoes(Math.max(0, cargaRestante - cargaUse))} no caminhão, e as outras paradas ainda pedem {galoes(othersPending)}.</span>}
-        {overCarga && <div className="mob-error" data-testid="mob-over-carga">Passa da carga da rota: restam {galoes(cargaRestante)} no caminhão e este lançamento usa {galoes(cargaUse)}{mfPlan === 'swap' ? ' (a troca de MF na hora conta 2 por galão)' : ''}. {foraLabel ? ` ${foraLabel}` : ''} Ajuste a quantidade ou peça ao admin para aumentar a carga da rota.</div>}
+        {overCarga && <div className="mob-error" data-testid="mob-over-carga">Passa da carga da rota: restam {galoes(cargaRestante)} no caminhão e este lançamento usa {galoes(cargaUse)}{totalMf > 0 ? ' (a troca de MF na hora conta 2 por galão)' : ''}. {foraLabel ? ` ${foraLabel}` : ''} Ajuste a quantidade ou peça ao admin para aumentar a carga da rota.</div>}
         {!overCarga && foraLabel && <span className="mob-muted" data-testid="mob-fora-carga">Atenção: {foraLabel} Sai do estoque do depósito.</span>}
         {failAsk
           ? <MobileConfirm testid="mob-fail-confirm" title="Marcar como não entregue?" text="Nada é descontado do estoque." confirmLabel="Não entreguei" onCancel={() => setFailAsk(false)} onConfirm={confirmFail} />
@@ -2698,8 +2691,8 @@ function MobileEditEntregaModal({ entry, onClose, onSaved }) {
   const [lines, setLines] = useState(baseItems.map(it => ({ ...it, quantity: Number(it.quantity) || 0, mf_quantity: Number(it.mf_quantity) || 0 })));
   const [pix, setPix] = useState(Number(entry.pix_value) || 0);
   const [cash, setCash] = useState(Number(entry.cash_value) || 0);
-  const [mfPlan, setMfPlan] = useState(entry.mf_plan || null);
-  const [mfDate, setMfDate] = useState(entry.mf_date || 'Amanhã');
+  // Lançamento antigo recusado/reagendado mantém o que foi registrado; MF novo é troca na hora.
+  const mfPlan = entry.mf_plan || 'swap';
   const [signing, setSigning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -2723,7 +2716,6 @@ function MobileEditEntregaModal({ entry, onClose, onSaved }) {
   function goToSign() {
     setError('');
     if (Math.abs((pix + cash + compValue) - total) > 0.01) return setError('Pix + Dinheiro precisa completar o total.');
-    if (totalMf > 0 && !mfPlan) return setError('Diga o que foi decidido sobre o(s) galão(ões) com microfuro.');
     setSigning(true);
   }
 
@@ -2733,7 +2725,7 @@ function MobileEditEntregaModal({ entry, onClose, onSaved }) {
       await api.patch(`/daily-entries/${entry.id}`, {
         items: lines.map(l => ({ brand: l.brand, price: l.price, sale_type: l.sale_type, quantity: l.quantity, mf_quantity: l.mf_quantity, out_of_catalog: l.out_of_catalog })),
         pix_value: Math.round(pix * 100) / 100, cash_value: Math.round(cash * 100) / 100,
-        mf_plan: totalMf > 0 ? mfPlan : undefined, mf_date: totalMf > 0 && mfPlan === 'reschedule' ? mfDate : undefined,
+        mf_plan: totalMf > 0 ? mfPlan : null, mf_date: totalMf > 0 && mfPlan === 'reschedule' ? (entry.mf_date || null) : null,
         signature, signature_name: signatureName || undefined,
       }, auth());
       onSaved();
@@ -2781,18 +2773,7 @@ function MobileEditEntregaModal({ entry, onClose, onSaved }) {
         <label className="mob-cash"><span>Dinheiro</span><input type="number" step="0.01" value={cash || ''} data-testid="mob-edit-cash-input" onChange={e => setCashVal(e.target.value)} /></label>
       </div>
 
-      {totalMf > 0 && <div className="mob-mf-decision" data-testid="mob-edit-mf-decision">
-        <b>{totalMf} galão{totalMf > 1 ? 'ões' : ''} com microfuro</b>
-        <p>O que foi decidido sobre esses galões?</p>
-        <div className="mob-mf-options">
-          <button type="button" className={mfPlan === 'reschedule' ? 'active' : ''} data-testid="mob-edit-mf-reschedule" onClick={() => setMfPlan('reschedule')}><Truck size={22} /> Entregar outro dia</button>
-          <button type="button" className={mfPlan === 'swap' ? 'active' : ''} data-testid="mob-edit-mf-swap" onClick={() => setMfPlan('swap')}><Check size={22} /> Trocar agora no caminhão</button>
-          <button type="button" className={mfPlan === 'refused' ? 'active' : ''} data-testid="mob-edit-mf-refused" onClick={() => setMfPlan('refused')}><XCircle size={22} /> Cliente não quis</button>
-        </div>
-        {mfPlan === 'reschedule' && <div className="mob-days-toggle">
-          {['Amanhã', 'Em 2 dias', 'Próxima rota'].map(d => <button type="button" key={d} className={mfDate === d ? 'active' : ''} data-testid={`mob-edit-mf-date-${d}`} onClick={() => setMfDate(d)}>{d}</button>)}
-        </div>}
-      </div>}
+      {totalMf > 0 && <span className="mob-muted" data-testid="mob-edit-mf-note">{totalMf} galão{totalMf > 1 ? 'ões' : ''} com microfuro · {mfPlan === 'swap' ? 'troca feita no cliente' : mfPlan === 'refused' ? 'registrado como cliente não quis' : 'registrado para entregar outro dia'}.</span>}
 
       {error && <div className="error" data-testid="mob-edit-entrega-error">{error}</div>}
       <button type="button" className="mob-cta" disabled={saving} data-testid="mob-edit-entrega-save" onClick={goToSign}>Assinar e salvar revisão</button>
@@ -2898,7 +2879,7 @@ function MobileProductConfig({ customer, brandsCatalog, busy, initialItems, carg
     <div className="mob-pick-head"><span><b>{o.brand}</b><small>{priceLabel(o)}</small>{foraDaCarga(o.brand) && <span className="mob-chip warn" data-testid={`mob-viagem-client-fora-${o.brand}`}>Fora da carga</span>}</span><button type="button" className="mob-x" aria-label={`Tirar ${o.brand} do pedido`} onClick={() => { setQ(o.brand, 'exchange', 0); setQ(o.brand, 'full', 0); }}><X size={18} /></button></div>
     <div className="mob-pick-steps">
       {stepCol(o, 'exchange', 'Somente água')}
-      {(Number(o.price_full) > 0 || qOf(o.brand, 'full') > 0) && stepCol(o, 'full', 'Completo')}
+      {stepCol(o, 'full', 'Completo')}
     </div>
   </div>;
   const choice = o => <button type="button" key={o.brand} className="mob-prod" data-testid={`mob-viagem-client-${o.own ? 'brand' : 'catalog'}-${o.brand}`} onClick={() => pick(o)}><span><b>{o.brand}</b><small>{priceLabel(o)}</small></span>{tag(o)}<Plus size={18} /></button>;

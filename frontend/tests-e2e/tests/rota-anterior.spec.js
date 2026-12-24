@@ -12,10 +12,9 @@ const fs = require('fs');
 const path = require('path');
 
 function yesterdayISO() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  // Data de Manaus (todayISO da fixture): usar a data do sistema quebra à
+  // noite, quando o relógio UTC já virou o dia e "ontem" vira hoje no app.
+  return todayISO(-1);
 }
 
 const ONTEM = yesterdayISO();
